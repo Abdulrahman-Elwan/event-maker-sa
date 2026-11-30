@@ -17,6 +17,7 @@ import CookieConsent from "@/components/layout/CookieConsent";
 import { SITE_URL } from "@/lib/site";
 import GoogleFontsLoader from "@/components/layout/GoogleFontsLoader";
 import { Toaster } from "sonner";
+import Chatbot from "@/components/layout/Chatbot";
 
 /* Google Fonts URL */
 function getGoogleFontsUrl(arabicFont: string, englishFont: string) {
@@ -138,7 +139,7 @@ export default async function LocaleLayout({ children, params, }: LocaleLayoutPr
         />
 
         <WhatsappIcon locale={currentLocale} contact={contactSettings} />
-
+        <Chatbot locale={currentLocale} contact={contactSettings} />
         <CookieConsent locale={currentLocale} />
       </body>
     </html>

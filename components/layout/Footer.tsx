@@ -62,7 +62,7 @@ export default function Footer({ locale, contact, socials, services, currentYear
   ];
 
   return (
-    <footer className="bg-slate-950 text-white" dir={isArabic ? "rtl" : "ltr"}>
+    <footer className="bg-[var(--theme-secondary)] text-white" dir={isArabic ? "rtl" : "ltr"}>
       <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
         {/* Main Footer */}
         <div className="grid gap-12 border-b border-white/10 py-14 sm:py-16 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr] lg:gap-12 lg:py-20">

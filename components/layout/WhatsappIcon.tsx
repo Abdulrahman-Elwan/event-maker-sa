@@ -1,4 +1,4 @@
-
+// components/layout/WhatsappIcon.tsx
 import { FaWhatsapp } from "react-icons/fa6";
 
 import type { Locale } from "@/lib/i18n/config";

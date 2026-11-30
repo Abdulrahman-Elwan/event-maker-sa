@@ -112,7 +112,7 @@ export default function Navbar({ locale, companyProfileUrl }: NavbarProps) {
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 
-                ${isScrolled ? "border-b border-white/20 bg-slate-900/95 shadow-sm backdrop-blur-xl" : "border-transparent bg-transparent"}`}
+                ${isScrolled ? "border-b border-white/20 bg-[var(--theme-secondary)]/95 shadow-sm backdrop-blur-xl" : "border-transparent bg-transparent"}`}
     >
       <nav className="mx-auto flex min-h-20 max-w-7xl items-center justify-between px-5 lg:px-8">
         {/* Logo */}

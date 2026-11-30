@@ -1,9 +1,8 @@
-// components\registration\RegistrationSection.tsx
+
 "use client";
 
 import Image from "next/image";
-import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
     FiUser,
     FiBriefcase,
@@ -19,6 +18,9 @@ import type {
     ExhibitorRegistrationFormValues,
 } from "@/types/registration";
 
+import VisitorRegistrationForm from "./VisitorRegistrationForm";
+import ExhibitorRegistrationForm from "./ExhibitorRegistrationForm";
+
 type RegistrationType = "visitor" | "exhibitor";
 
 interface RegistrationSectionProps {
@@ -26,21 +28,11 @@ interface RegistrationSectionProps {
     exhibition: Exhibition;
 }
 
-const VisitorRegistrationForm = dynamic(
-    () => import("./VisitorRegistrationForm")
-);
-
-const ExhibitorRegistrationForm = dynamic(
-    () => import("./ExhibitorRegistrationForm")
-);
-
-export default function RegistrationSection({ locale, exhibition, }: RegistrationSectionProps) {
+export default function RegistrationSection({
+    locale,
+    exhibition,
+}: RegistrationSectionProps) {
     const isArabic = locale === "ar";
-
-    const sectionRef = useRef<HTMLElement | null>(null);
-
-    const [visitorFormLoaded, setVisitorFormLoaded] = useState(false);
-    const [exhibitorFormLoaded, setExhibitorFormLoaded] = useState(false);
 
     const [activeForm, setActiveForm] =
         useState<RegistrationType>("visitor");
@@ -62,29 +54,6 @@ export default function RegistrationSection({ locale, exhibition, }: Registratio
             document.body.style.overflow = previousOverflow;
         };
     }, [isSubmitting]);
-
-    // Lazy load registration forms
-    useEffect(() => {
-        const section = sectionRef.current;
-
-        if (!section) return;
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setVisitorFormLoaded(true);
-                    observer.disconnect();
-                }
-            },
-            {
-                rootMargin: "300px",
-            }
-        );
-
-        observer.observe(section);
-
-        return () => observer.disconnect();
-    }, []);
 
     // Submit registration
     const submitRegistration = async (
@@ -186,20 +155,13 @@ export default function RegistrationSection({ locale, exhibition, }: Registratio
 
     // Switch registration type
     const handleTabChange = (type: RegistrationType) => {
-        if (isSubmitting) return;
+        if (isSubmitting || activeForm === type) return;
 
         setActiveForm(type);
-
-        if (type === "visitor") {
-            setVisitorFormLoaded(true);
-        } else {
-            setExhibitorFormLoaded(true);
-        }
     };
 
     return (
         <section
-            ref={sectionRef}
             id="registration"
             dir="ltr"
             className="bg-[var(--theme-background)] px-4 py-16 sm:px-6 lg:py-24"
@@ -347,10 +309,11 @@ export default function RegistrationSection({ locale, exhibition, }: Registratio
                                 disabled={isSubmitting}
                                 onClick={() => handleTabChange("visitor")}
                                 aria-pressed={activeForm === "visitor"}
-                                className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-3 text-xs font-bold transition-all sm:text-sm disabled:cursor-not-allowed disabled:opacity-60 ${activeForm === "visitor"
+                                className={`cursor-pointer flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-3 text-xs font-bold transition-all sm:text-sm disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    activeForm === "visitor"
                                         ? "bg-[var(--theme-primary)] text-white shadow-sm"
                                         : "text-[var(--theme-text)]/60 hover:text-[var(--theme-text)]"
-                                    }`}
+                                }`}
                             >
                                 <FiUser size={16} />
                                 {isArabic ? "تسجيل زائر" : "Visitor"}
@@ -361,10 +324,11 @@ export default function RegistrationSection({ locale, exhibition, }: Registratio
                                 disabled={isSubmitting}
                                 onClick={() => handleTabChange("exhibitor")}
                                 aria-pressed={activeForm === "exhibitor"}
-                                className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-3 text-xs font-bold transition-all sm:text-sm disabled:cursor-not-allowed disabled:opacity-60 ${activeForm === "exhibitor"
+                                className={`cursor-pointer flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-3 text-xs font-bold transition-all sm:text-sm disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    activeForm === "exhibitor"
                                         ? "bg-[var(--theme-primary)] text-white shadow-sm"
                                         : "text-[var(--theme-text)]/60 hover:text-[var(--theme-text)]"
-                                    }`}
+                                }`}
                             >
                                 <FiBriefcase size={16} />
                                 {isArabic ? "تسجيل عارض" : "Exhibitor"}
@@ -391,24 +355,20 @@ export default function RegistrationSection({ locale, exhibition, }: Registratio
                         </div>
 
                         {/* Visitor Registration Form */}
-                        {visitorFormLoaded && (
-                            <div hidden={activeForm !== "visitor"}>
-                                <VisitorRegistrationForm
-                                    locale={locale}
-                                    onSubmit={handleVisitorSubmit}
-                                />
-                            </div>
-                        )}
+                        <div hidden={activeForm !== "visitor"}>
+                            <VisitorRegistrationForm
+                                locale={locale}
+                                onSubmit={handleVisitorSubmit}
+                            />
+                        </div>
 
                         {/* Exhibitor Registration Form */}
-                        {exhibitorFormLoaded && (
-                            <div hidden={activeForm !== "exhibitor"}>
-                                <ExhibitorRegistrationForm
-                                    locale={locale}
-                                    onSubmit={handleExhibitorSubmit}
-                                />
-                            </div>
-                        )}
+                        <div hidden={activeForm !== "exhibitor"}>
+                            <ExhibitorRegistrationForm
+                                locale={locale}
+                                onSubmit={handleExhibitorSubmit}
+                            />
+                        </div>
                     </div>
 
                     {/* Privacy Note */}
