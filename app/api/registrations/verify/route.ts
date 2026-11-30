@@ -318,7 +318,10 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             .collection(TICKETS_COLLECTION)
             .doc(registrationId);
 
-        const ticketDoc = await transaction.get(ticketRef);
+        const ticketDoc =
+            registrationType === "visitor"
+                ? await transaction.get(ticketRef)
+                : null;
 
         // 6. قراءة حالة تجميع إشعارات الإدارة.
         const batchStateDoc = await transaction.get(batchStateRef);
@@ -329,12 +332,12 @@ async function verifyToken(token: string): Promise<VerificationResult> {
 
         const currentBatchNumber = typeof batchStateData?.batchNumber === "number" ? batchStateData.batchNumber : 0;
 
-        // 7. تجهيز رمز التذكرة إذا لم تكن موجودة.
+        // 7. تجهيز رمز التذكرة للزائر فقط.
         let newTicketToken: string | null = null;
         let encryptedTicketToken: string | null = null;
         let ticketTokenHash: string | null = null;
 
-        if (!ticketDoc.exists) {
+        if (registrationType === "visitor" && !ticketDoc?.exists) {
             newTicketToken = randomBytes(32).toString("hex");
             encryptedTicketToken = encryptTicketToken(newTicketToken);
             ticketTokenHash = hashToken(newTicketToken);
@@ -370,11 +373,11 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             usedAt: FieldValue.serverTimestamp(),
         });
 
-        // 12. إنشاء تذكرة للزائر أو العارض مرة واحدة فقط.
-        if (!ticketDoc.exists && newTicketToken && encryptedTicketToken && ticketTokenHash) {
+        // 12. إنشاء تذكرة QR للزائر فقط.
+        if (registrationType === "visitor" && !ticketDoc?.exists && newTicketToken && encryptedTicketToken && ticketTokenHash) {
             transaction.set(ticketRef, {
                 registrationId,
-                registrationType,
+                registrationType: "visitor",
                 exhibitionId: registrationData.exhibition?.id ?? null,
                 tokenHash: ticketTokenHash,
                 encryptedToken: encryptedTicketToken,
@@ -502,6 +505,7 @@ async function processRegistrantConfirmation(registrationId: string) {
         const details = getRegistrationEmailDetails(registrationId, registrationData,);
         const email = createRegistrationEmail(details);
 
+        // إرفاق QR للزائر فقط.
         const attachments: Array<{
             filename: string;
             content: Buffer;
@@ -509,34 +513,36 @@ async function processRegistrantConfirmation(registrationId: string) {
             cid?: string;
         }> = [];
 
-        // إرفاق QR للزائر أو العارض.
-        const ticketDoc = await adminDb
-            .collection(TICKETS_COLLECTION)
-            .doc(registrationId)
-            .get();
+        if (details.registrationType === "visitor") {
+            const ticketDoc = await adminDb
+                .collection(TICKETS_COLLECTION)
+                .doc(registrationId)
+                .get();
 
-        const ticketData = ticketDoc.data();
+            const ticketData = ticketDoc.data();
 
-        if (!ticketData || typeof ticketData.encryptedToken !== "string") {
-            throw new Error("Registration ticket was not found.");
+            if (!ticketData || typeof ticketData.encryptedToken !== "string") {
+                throw new Error("Visitor ticket was not found.");
+            }
+
+            const ticketToken = decryptTicketToken(ticketData.encryptedToken);
+            const qrBuffer = await generateVisitorQrCode(ticketToken);
+
+            attachments.push({
+                filename: "event-maker-visitor-ticket.png",
+                content: qrBuffer,
+                contentType: "image/png",
+                cid: "event-ticket",
+            });
         }
 
-        const ticketToken = decryptTicketToken(ticketData.encryptedToken,);
-        const qrBuffer = await generateVisitorQrCode(ticketToken);
-
-        attachments.push({
-            filename: `event-maker-${details.registrationType}-ticket.png`,
-            content: qrBuffer,
-            contentType: "image/png",
-            cid: "event-ticket",
-        });
-
+        // إرسال رسالة التأكيد.
         await sendEmail({
             to: recipient,
             subject: email.subject,
             html: email.html,
             text: email.text,
-            attachments,
+            ...(attachments.length > 0 ? { attachments } : {}),
         });
 
         // تحديث حالة المهمة بعد نجاح الإرسال.
