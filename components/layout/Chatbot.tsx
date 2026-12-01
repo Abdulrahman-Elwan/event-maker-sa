@@ -1,8 +1,14 @@
-// components/layout/Chatbot.tsx
 
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from "react";
+
 import type { Locale } from "@/lib/i18n/config";
 import type { ContactSettings } from "@/types/siteSettings";
 
@@ -21,6 +27,106 @@ interface ChatApiResponse {
     success?: boolean;
     reply?: string;
     error?: string;
+}
+
+const INTERNAL_HOSTS = new Set([
+    "event-maker.sa",
+    "www.event-maker.sa",
+]);
+
+function isAllowedInternalUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+
+        return (
+            url.protocol === "https:" &&
+            INTERNAL_HOSTS.has(url.hostname)
+        );
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * تحويل روابط Markdown والروابط المباشرة إلى روابط قابلة للضغط.
+ * لا يسمح إلا بروابط Event Maker الرسمية.
+ */
+function renderMessageContent(content: string): ReactNode[] {
+    const segments: ReactNode[] = [];
+
+    const pattern =
+        /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<]+)/g;
+
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let key = 0;
+
+    while ((match = pattern.exec(content)) !== null) {
+        const fullMatch = match[0];
+        const markdownLabel = match[1];
+        const markdownUrl = match[2];
+        const directUrl = match[3];
+
+        const url = markdownUrl ?? directUrl;
+
+        if (!url) {
+            continue;
+        }
+
+        let safeUrl = url;
+        let trailingPunctuation = "";
+
+        // إزالة علامات الترقيم التي قد تأتي بعد الرابط المباشر
+        if (directUrl) {
+            const punctuationMatch = safeUrl.match(/[.,!?،؛:)\]}]+$/);
+
+            if (punctuationMatch) {
+                trailingPunctuation = punctuationMatch[0];
+                safeUrl = safeUrl.slice(
+                    0,
+                    -trailingPunctuation.length
+                );
+            }
+        }
+
+        if (!isAllowedInternalUrl(safeUrl)) {
+            continue;
+        }
+
+        if (match.index > lastIndex) {
+            segments.push(
+                content.slice(lastIndex, match.index)
+            );
+        }
+
+        segments.push(
+            <a
+                key={`link-${key++}`}
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[var(--theme-primary)] underline underline-offset-4 transition hover:opacity-70"
+            >
+                {markdownLabel ?? safeUrl}
+            </a>
+        );
+
+        if (trailingPunctuation) {
+            segments.push(trailingPunctuation);
+        }
+
+        lastIndex = match.index + fullMatch.length;
+    }
+
+    if (lastIndex < content.length) {
+        segments.push(content.slice(lastIndex));
+    }
+
+    if (!segments.length) {
+        return [content];
+    }
+
+    return segments;
 }
 
 export default function Chatbot({
@@ -132,7 +238,10 @@ export default function Chatbot({
             const history = updatedMessages
                 .slice(-9, -1)
                 .map((item) => ({
-                    role: item.role === "assistant" ? "model" : "user",
+                    role:
+                        item.role === "assistant"
+                            ? "model"
+                            : "user",
                     content: item.content,
                 }));
 
@@ -147,7 +256,6 @@ export default function Chatbot({
                 }),
             });
 
-            // التعامل مع أخطاء API قبل بدء استقبال الـ Streaming
             if (!response.ok) {
                 let errorMessage = "Chatbot request failed";
 
@@ -159,17 +267,18 @@ export default function Chatbot({
                         errorMessage = data.error;
                     }
                 } catch {
-                    // الاحتفاظ برسالة الخطأ الافتراضية
+                    // استخدام رسالة الخطأ الافتراضية
                 }
 
                 throw new Error(errorMessage);
             }
 
             if (!response.body) {
-                throw new Error("Streaming response is unavailable.");
+                throw new Error(
+                    "Streaming response is unavailable."
+                );
             }
 
-            // إنشاء رسالة فارغة للمساعد ليتم تحديثها تدريجيًا
             assistantMessageId = `${Date.now()}-assistant`;
 
             setMessages((previous) => [
@@ -216,7 +325,6 @@ export default function Chatbot({
                     );
                 }
 
-                // قراءة أي بيانات متبقية داخل TextDecoder
                 const remainingText = decoder.decode();
 
                 if (remainingText) {
@@ -243,7 +351,6 @@ export default function Chatbot({
         } catch (error) {
             console.error("Chatbot error:", error);
 
-            // حذف رسالة المساعد الفارغة إذا لم يصل أي محتوى
             if (assistantMessageId && !streamedText.trim()) {
                 setMessages((previous) =>
                     previous.filter(
@@ -252,7 +359,6 @@ export default function Chatbot({
                 );
             }
 
-            // لو وصل جزء من الرد قبل الخطأ، نحتفظ به
             setMessages((previous) => [
                 ...previous,
                 {
@@ -389,13 +495,15 @@ export default function Chatbot({
                                             }
                                         `}
                                     >
-                                        {item.content}
+                                        {item.role === "assistant"
+                                            ? renderMessageContent(item.content)
+                                            : item.content}
                                     </div>
                                 </div>
                             );
                         })}
 
-                        {/* Typing Indicator: يظهر أثناء انتظار أول جزء */}
+                        {/* Typing Indicator */}
                         {isLoading && !isStreaming && (
                             <div className="flex justify-end">
                                 <div className="flex items-center gap-1.5 rounded-2xl rounded-bl-md border border-gray-100 bg-white px-4 py-4 shadow-sm">

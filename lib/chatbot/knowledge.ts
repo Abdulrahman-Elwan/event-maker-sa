@@ -1,14 +1,17 @@
-// lib\chatbot\knowledge.ts
+
 import { adminDb } from "@/lib/firebase/admin";
 import { Redis } from "@upstash/redis";
 
 type DataRecord = Record<string, unknown>;
+
 type ExhibitionRecord = DataRecord & {
     id: string;
     is_active?: boolean;
     start_date?: unknown;
     end_date?: unknown;
 };
+
+const SITE_URL = "https://event-maker.sa";
 
 const IGNORED_KEYS = new Set([
     "id",
@@ -36,8 +39,7 @@ const IGNORED_KEYS = new Set([
 const MAX_SECTION_LENGTH = 3500;
 const MAX_KNOWLEDGE_LENGTH = 24000;
 
-// Redis knowledge cache
-const KNOWLEDGE_CACHE_KEY = "event-maker:chatbot:knowledge:v1";
+const KNOWLEDGE_CACHE_KEY = "event-maker:chatbot:knowledge:v2";
 const KNOWLEDGE_CACHE_TTL = 300;
 
 let knowledgeRedis: Redis | null = null;
@@ -54,10 +56,7 @@ function getKnowledgeRedis(): Redis {
         throw new Error("Missing Upstash Redis environment variables.");
     }
 
-    knowledgeRedis = new Redis({
-        url,
-        token,
-    });
+    knowledgeRedis = new Redis({ url, token });
 
     return knowledgeRedis;
 }
@@ -82,6 +81,33 @@ function formatKey(key: string): string {
         .replace(/([a-z])([A-Z])/g, "$1 $2")
         .replace(/[_-]/g, " ")
         .trim();
+}
+
+function getLocalizedText(value: unknown): string {
+    if (typeof value === "string") {
+        return cleanText(value);
+    }
+
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return "";
+    }
+
+    const record = value as DataRecord;
+
+    const arabic = record.ar;
+    const english = record.en;
+
+    const parts: string[] = [];
+
+    if (typeof arabic === "string" && arabic.trim()) {
+        parts.push(`العربية: ${cleanText(arabic)}`);
+    }
+
+    if (typeof english === "string" && english.trim()) {
+        parts.push(`English: ${cleanText(english)}`);
+    }
+
+    return parts.join(" | ");
 }
 
 function collectText(
@@ -133,8 +159,6 @@ function collectText(
     }
 
     const object = value as DataRecord;
-
-    // التعامل مع Firestore Timestamp
     const toDate = object.toDate;
 
     if (typeof toDate === "function") {
@@ -145,9 +169,7 @@ function collectText(
             !Number.isNaN(date.getTime()) &&
             path
         ) {
-            lines.push(
-                `${path}: ${date.toISOString().slice(0, 10)}`
-            );
+            lines.push(`${path}: ${date.toISOString().slice(0, 10)}`);
         }
 
         return;
@@ -162,12 +184,7 @@ function collectText(
             ? `${path} - ${formatKey(key)}`
             : formatKey(key);
 
-        collectText(
-            child,
-            lines,
-            nextPath,
-            depth + 1
-        );
+        collectText(child, lines, nextPath, depth + 1);
     }
 }
 
@@ -187,6 +204,243 @@ function createSection(
     }
 
     return `## ${title}\n${content.slice(0, maxLength)}`;
+}
+
+function getRecordText(
+    record: DataRecord,
+    ...keys: string[]
+): string {
+    for (const key of keys) {
+        const value = record[key];
+        const text = getLocalizedText(value);
+
+        if (text) {
+            return text;
+        }
+    }
+
+    return "";
+}
+
+function getServiceItems(data: DataRecord | null): DataRecord[] {
+    if (!data) {
+        return [];
+    }
+
+    const items = data.services;
+
+    if (!Array.isArray(items)) {
+        return [];
+    }
+
+    return items.filter(
+        (item): item is DataRecord =>
+            typeof item === "object" &&
+            item !== null &&
+            !Array.isArray(item)
+    );
+}
+
+function createServicesLinksSection(
+    services: DataRecord[]
+): string {
+    const lines: string[] = [];
+
+    for (const service of services) {
+        const slug =
+            typeof service.slug === "string"
+                ? service.slug.trim()
+                : "";
+
+        const title = getLocalizedText(service.title);
+
+        if (!slug || !title) {
+            continue;
+        }
+
+        const link = `${SITE_URL}/services/${encodeURIComponent(slug)}/`;
+
+        lines.push(`الخدمة: ${title}`);
+        lines.push(`رابط صفحة الخدمة: ${link}`);
+
+        const shortDescription = getLocalizedText(
+            service.shortDescription
+        );
+
+        if (shortDescription) {
+            lines.push(`نبذة مختصرة: ${shortDescription}`);
+        }
+
+        const introduction = service.introduction;
+
+        if (
+            introduction &&
+            typeof introduction === "object" &&
+            !Array.isArray(introduction)
+        ) {
+            const description = getLocalizedText(
+                (introduction as DataRecord).description
+            );
+
+            if (description) {
+                lines.push(`مقدمة الخدمة: ${description}`);
+            }
+        }
+
+        const mainDescription = getLocalizedText(
+            service.mainDescription
+        );
+
+        if (mainDescription) {
+            lines.push(`تفاصيل الخدمة: ${mainDescription}`);
+        }
+
+        const content = service.content;
+
+        if (
+            content &&
+            typeof content === "object" &&
+            !Array.isArray(content)
+        ) {
+            const contentRecord = content as DataRecord;
+            const features = contentRecord.features;
+
+            if (
+                features &&
+                typeof features === "object" &&
+                !Array.isArray(features)
+            ) {
+                const featureRecord = features as DataRecord;
+
+                const featureTitle = getLocalizedText(
+                    featureRecord.title
+                );
+
+                const featureDescription = getLocalizedText(
+                    featureRecord.description
+                );
+
+                if (featureTitle) {
+                    lines.push(`عنوان المميزات: ${featureTitle}`);
+                }
+
+                if (featureDescription) {
+                    lines.push(`وصف المميزات: ${featureDescription}`);
+                }
+
+                if (Array.isArray(featureRecord.items)) {
+                    const featureItems = featureRecord.items
+                        .slice(0, 12)
+                        .map((item) => getLocalizedText(item))
+                        .filter(Boolean);
+
+                    if (featureItems.length) {
+                        lines.push(
+                            `مميزات الخدمة: ${featureItems.join("؛ ")}`
+                        );
+                    }
+                }
+            }
+
+            const usageFields = contentRecord.usageFields;
+
+            if (
+                usageFields &&
+                typeof usageFields === "object" &&
+                !Array.isArray(usageFields)
+            ) {
+                const usageRecord = usageFields as DataRecord;
+
+                if (Array.isArray(usageRecord.items)) {
+                    const usageItems = usageRecord.items
+                        .slice(0, 12)
+                        .map((item) => getLocalizedText(item))
+                        .filter(Boolean);
+
+                    if (usageItems.length) {
+                        lines.push(
+                            `مجالات الاستخدام: ${usageItems.join("؛ ")}`
+                        );
+                    }
+                }
+            }
+        }
+
+        lines.push("---");
+    }
+
+    return lines.length
+        ? `## الخدمات وروابط صفحاتها\n${lines.join("\n")}`
+        : "";
+}
+
+function createExhibitionsLinksSection(
+    exhibitions: ExhibitionRecord[]
+): string {
+    const lines: string[] = [];
+
+    for (const exhibition of exhibitions) {
+        const slug =
+            typeof exhibition.slug === "string"
+                ? exhibition.slug.trim()
+                : "";
+
+        const title = getLocalizedText(exhibition.title);
+
+        if (!slug || !title) {
+            continue;
+        }
+
+        const link = `${SITE_URL}/exhibitions/${encodeURIComponent(slug)}/`;
+
+        lines.push(`اسم المعرض: ${title}`);
+        lines.push(`رابط صفحة المعرض: ${link}`);
+
+        const description = getLocalizedText(exhibition.description);
+
+        if (description) {
+            lines.push(`وصف المعرض: ${description.slice(0, 1200)}`);
+        }
+
+        const meta = getLocalizedText(exhibition.meta);
+
+        if (meta) {
+            lines.push(`نبذة مختصرة: ${meta}`);
+        }
+
+        const startDate = normalizeDateOnly(exhibition.start_date);
+        const endDate = normalizeDateOnly(exhibition.end_date);
+
+        if (startDate) {
+            lines.push(`تاريخ بداية المعرض: ${startDate}`);
+        }
+
+        if (endDate) {
+            lines.push(`تاريخ نهاية المعرض: ${endDate}`);
+        }
+
+        const location = exhibition.location;
+
+        if (
+            location &&
+            typeof location === "object" &&
+            !Array.isArray(location)
+        ) {
+            const address = getLocalizedText(
+                (location as DataRecord).address
+            );
+
+            if (address) {
+                lines.push(`موقع المعرض: ${address}`);
+            }
+        }
+
+        lines.push("---");
+    }
+
+    return lines.length
+        ? `## المعارض النشطة والقادمة وروابط صفحاتها\n${lines.join("\n")}`
+        : "";
 }
 
 async function getSiteContent(
@@ -215,7 +469,6 @@ async function getSiteSetting(
         : null;
 }
 
-// الحصول على تاريخ اليوم حسب توقيت القاهرة
 function getCairoToday(): string {
     const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Africa/Cairo",
@@ -231,7 +484,6 @@ function getCairoToday(): string {
     return `${year}-${month}-${day}`;
 }
 
-// تحويل التاريخ إلى YYYY-MM-DD
 function normalizeDateOnly(value: unknown): string | null {
     if (typeof value === "string") {
         const match = value.match(/^\d{4}-\d{2}-\d{2}/);
@@ -268,7 +520,6 @@ function normalizeDateOnly(value: unknown): string | null {
     return `${year}-${month}-${day}`;
 }
 
-// بناء المعرفة من Firestore
 async function buildChatbotKnowledge(): Promise<string> {
     const [
         services,
@@ -311,11 +562,7 @@ async function buildChatbotKnowledge(): Promise<string> {
         data: unknown,
         maxLength?: number
     ) => {
-        const section = createSection(
-            title,
-            data,
-            maxLength
-        );
+        const section = createSection(title, data, maxLength);
 
         if (section) {
             sections.push(section);
@@ -331,7 +578,16 @@ async function buildChatbotKnowledge(): Promise<string> {
     addSection("روابط التواصل الاجتماعي", socialSettings);
     addSection("إعدادات الصفحة الرئيسية", homepageSettings);
 
-    // فلترة المعارض حسب تاريخ القاهرة
+    // تفاصيل الخدمات وروابط صفحاتها
+    const serviceItems = getServiceItems(services);
+    const serviceLinksSection =
+        createServicesLinksSection(serviceItems);
+
+    if (serviceLinksSection) {
+        sections.push(serviceLinksSection);
+    }
+
+    // المعارض النشطة والقادمة حسب تاريخ القاهرة
     const today = getCairoToday();
 
     const activeExhibitions: ExhibitionRecord[] =
@@ -353,12 +609,10 @@ async function buildChatbotKnowledge(): Promise<string> {
                     exhibition.end_date
                 );
 
-                // استبعاد المعارض التي لا تحتوي على تواريخ واضحة
                 if (!startDate || !endDate) {
                     return false;
                 }
 
-                // الاحتفاظ بالمعارض الجارية والقادمة فقط
                 return endDate >= today;
             })
             .sort((a, b) => {
@@ -376,6 +630,14 @@ async function buildChatbotKnowledge(): Promise<string> {
         activeExhibitions,
         7000
     );
+
+    // روابط المعارض مع بياناتها الأساسية
+    const exhibitionsLinksSection =
+        createExhibitionsLinksSection(activeExhibitions);
+
+    if (exhibitionsLinksSection) {
+        sections.push(exhibitionsLinksSection);
+    }
 
     // أحدث 8 مقالات منشورة
     const publishedPosts = blogSnapshot.docs.map((doc) => {
@@ -401,7 +663,6 @@ async function buildChatbotKnowledge(): Promise<string> {
         .slice(0, MAX_KNOWLEDGE_LENGTH);
 }
 
-// جلب المعرفة من Redis أو بناؤها من Firestore عند عدم وجودها
 export async function getChatbotKnowledge(): Promise<string> {
     let redis: Redis | null = null;
 
@@ -436,9 +697,7 @@ export async function getChatbotKnowledge(): Promise<string> {
             await redis.set(
                 KNOWLEDGE_CACHE_KEY,
                 knowledge,
-                {
-                    ex: KNOWLEDGE_CACHE_TTL,
-                }
+                { ex: KNOWLEDGE_CACHE_TTL }
             );
         } catch (error) {
             console.error(
