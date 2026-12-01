@@ -7,7 +7,7 @@ import {
     createHash,
     randomBytes,
 } from "node:crypto";
-
+import { sendAdminNotification } from "@/lib/email/emailjs";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendEmail } from "@/lib/email/mailer";
 import type { Locale } from "@/lib/i18n/config";
@@ -521,7 +521,7 @@ export async function POST(request: NextRequest) {
                 expiresAt: Timestamp.fromDate(
                     new Date(
                         Date.now() +
-                            VERIFICATION_EXPIRY_MINUTES * 60 * 1000,
+                        VERIFICATION_EXPIRY_MINUTES * 60 * 1000,
                     ),
                 ),
                 usedAt: null,
@@ -540,6 +540,62 @@ export async function POST(request: NextRequest) {
                 updatedAt: FieldValue.serverTimestamp(),
             });
         });
+        
+        // إشعار الإدارة فور حفظ التسجيل.
+        const registrationData = validation.data as Record<string, unknown>;
+        const getRegistrationValue = (key: string): string => {
+            const value = registrationData[key];
+
+            if (
+                typeof value === "string" ||
+                typeof value === "number"
+            ) {
+                return String(value);
+            }
+
+            return "";
+        };
+
+        await sendAdminNotification(
+            typedRegistrationType === "visitor"
+                ? {
+                    notificationId: `${registrationRef.id}_admin_notification`,
+                    type: "visitor",
+                    locale,
+                    name: getRegistrationValue("name"),
+                    email: recipientEmail,
+                    phone: getRegistrationValue("phone"),
+                    exhibitionName: getLocalizedText(
+                        exhibitionSnapshot.title,
+                        locale,
+                    ),
+                    exhibitionId: exhibitionDoc.id,
+                    opportunityType:
+                        getRegistrationValue("opportunity_type"),
+                    inquiries: getRegistrationValue("inquiries"),
+                }
+                : {
+                    notificationId: `${registrationRef.id}_admin_notification`,
+                    type: "exhibitor",
+                    locale,
+                    name: getRegistrationValue("name"),
+                    email: recipientEmail,
+                    phone: getRegistrationValue("phone"),
+                    exhibitionName: getLocalizedText(
+                        exhibitionSnapshot.title,
+                        locale,
+                    ),
+                    exhibitionId: exhibitionDoc.id,
+                    companyName:
+                        getRegistrationValue("company_name"),
+                    jobTitle: getRegistrationValue("job_title"),
+                    businessType:
+                        getRegistrationValue("business_type"),
+                    requiredSpace:
+                        getRegistrationValue("required_space"),
+                    inquiries: getRegistrationValue("inquiries"),
+                },
+        );
 
         // محاولة الإرسال فورًا، مع الاحتفاظ بالمهمة في Outbox.
         await processVerificationEmail(registrationRef.id);
