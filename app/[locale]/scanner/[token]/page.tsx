@@ -1,3 +1,4 @@
+// app\[locale]\scanner\[token]\page.tsx
 import { createHash } from "node:crypto";
 import { connection } from "next/server";
 
@@ -16,6 +17,7 @@ export const metadata = {
 
 type PageProps = {
     params: Promise<{
+        locale: string;
         token: string;
     }>;
 };
@@ -82,9 +84,7 @@ function InvalidTicket({
     );
 }
 
-export default async function ScannerPage({
-    params,
-}: PageProps) {
+export default async function ScannerPage({ params, }: PageProps) {
     await connection();
 
     const { token } = await params;

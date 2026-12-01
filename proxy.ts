@@ -2,8 +2,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const locales = ["ar", "en"] as const;
-
 export function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
 
@@ -18,7 +16,7 @@ export function proxy(request: NextRequest) {
 
     let locale = "ar";
 
-    // English URLs
+    // English URLs already match the [locale] route.
     if (pathname === "/en" || pathname.startsWith("/en/")) {
         locale = "en";
     }
@@ -26,7 +24,6 @@ export function proxy(request: NextRequest) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-locale", locale);
 
-    // English already matches the [locale] route
     if (locale === "en") {
         return NextResponse.next({
             request: {
@@ -36,7 +33,7 @@ export function proxy(request: NextRequest) {
     }
 
     // Arabic is the default locale.
-    // Rewrite the public Arabic URL internally to /ar/...
+    // Rewrite public Arabic URLs internally to /ar/...
     const url = request.nextUrl.clone();
 
     if (pathname === "/") {
