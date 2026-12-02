@@ -22,17 +22,26 @@ export default function DeferredBackgroundVideo({
             navigator as Navigator & {
                 connection?: {
                     saveData?: boolean;
+                    effectiveType?: string;
                 };
             }
         ).connection;
 
-        if (reducedMotion || connection?.saveData) {
+        const slowConnection =
+            connection?.saveData ||
+            connection?.effectiveType === "slow-2g" ||
+            connection?.effectiveType === "2g" ||
+            connection?.effectiveType === "3g";
+
+        if (reducedMotion || slowConnection) {
             return;
         }
 
-        const timeoutId = window.setTimeout(() => {
+        const loadVideo = () => {
             setShouldLoad(true);
-        }, 1200);
+        };
+
+        const timeoutId = window.setTimeout(loadVideo, 2500);
 
         return () => {
             window.clearTimeout(timeoutId);
@@ -57,6 +66,7 @@ export default function DeferredBackgroundVideo({
             aria-hidden="true"
             disablePictureInPicture
             onPlaying={() => setIsPlaying(true)}
+            onError={() => setShouldLoad(false)}
         />
     );
 }

@@ -112,7 +112,6 @@ export default function ExhibitionHero({
                         fill
                         preload
                         sizes="100vw"
-                        quality={75}
                         className="object-cover object-center"
                         aria-hidden="true"
                     />

@@ -81,14 +81,14 @@ export default function Footer({ locale, contact, socials, services, currentYear
                 <span>MAKER</span>
               </span>
 
-              <div className="h-12 w-10 shrink-0 overflow-hidden">
+              <div className="relative h-12 w-10 shrink-0 overflow-hidden">
                 <Image
                   src="/images/logo.webp"
                   alt="Event Maker"
-                  width={150}
-                  height={100}
-                  priority
-                  className="h-12 w-auto max-w-none"
+                  fill
+                  sizes="40px"
+                  loading="lazy"
+                  className="object-contain"
                 />
               </div>
             </Link>

@@ -4,7 +4,6 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
     trailingSlash: true,
 
-    // Ensure metadata is rendered inside <head> for SEO crawlers.
     htmlLimitedBots: /.*/,
 
     experimental: {
@@ -14,7 +13,6 @@ const nextConfig: NextConfig = {
     cacheComponents: true,
     partialPrefetching: true,
 
-    // Security Headers
     async headers() {
         return [
             {
@@ -47,6 +45,10 @@ const nextConfig: NextConfig = {
     },
 
     images: {
+        formats: ["image/avif", "image/webp"],
+
+        qualities: [50, 55, 60, 65, 75],
+
         remotePatterns: [
             {
                 protocol: "https",
