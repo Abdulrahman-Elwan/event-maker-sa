@@ -555,37 +555,8 @@ async function buildChatbotKnowledge(): Promise<string> {
             .get(),
     ]);
 
+
     const sections: string[] = [];
-
-    const addSection = (
-        title: string,
-        data: unknown,
-        maxLength?: number
-    ) => {
-        const section = createSection(title, data, maxLength);
-
-        if (section) {
-            sections.push(section);
-        }
-    };
-
-    addSection("خدمات Event Maker", services);
-    addSection("عن Event Maker", about);
-    addSection("معلومات الصفحة الرئيسية", home);
-    addSection("الجلسات والمحتوى المرئي", sessions);
-    addSection("معلومات قسم المعارض", exhibitionContent);
-    addSection("معلومات التواصل الرسمية", contactSettings);
-    addSection("روابط التواصل الاجتماعي", socialSettings);
-    addSection("إعدادات الصفحة الرئيسية", homepageSettings);
-
-    // تفاصيل الخدمات وروابط صفحاتها
-    const serviceItems = getServiceItems(services);
-    const serviceLinksSection =
-        createServicesLinksSection(serviceItems);
-
-    if (serviceLinksSection) {
-        sections.push(serviceLinksSection);
-    }
 
     // المعارض النشطة والقادمة حسب تاريخ القاهرة
     const today = getCairoToday();
@@ -625,19 +596,47 @@ async function buildChatbotKnowledge(): Promise<string> {
                 return dateA.localeCompare(dateB);
             });
 
-    addSection(
-        `المعارض النشطة والقادمة اعتبارًا من ${today}`,
-        activeExhibitions,
-        7000
-    );
-
-    // روابط المعارض مع بياناتها الأساسية
+    // إضافة روابط المعارض أولاً حتى لا يتم حذفها بسبب حد طول المعرفة
     const exhibitionsLinksSection =
         createExhibitionsLinksSection(activeExhibitions);
 
     if (exhibitionsLinksSection) {
         sections.push(exhibitionsLinksSection);
     }
+
+    // روابط الخدمات وتفاصيلها
+    const serviceItems = getServiceItems(services);
+
+    const serviceLinksSection =
+        createServicesLinksSection(serviceItems);
+
+    if (serviceLinksSection) {
+        sections.push(serviceLinksSection);
+    }
+
+    const addSection = (
+        title: string,
+        data: unknown,
+        maxLength?: number
+    ) => {
+        const section = createSection(
+            title,
+            data,
+            maxLength
+        );
+
+        if (section) {
+            sections.push(section);
+        }
+    };
+
+    addSection("عن Event Maker", about);
+    addSection("معلومات الصفحة الرئيسية", home);
+    addSection("الجلسات والمحتوى المرئي", sessions);
+    addSection("معلومات قسم المعارض", exhibitionContent);
+    addSection("معلومات التواصل الرسمية", contactSettings);
+    addSection("روابط التواصل الاجتماعي", socialSettings);
+    addSection("إعدادات الصفحة الرئيسية", homepageSettings);
 
     // أحدث 8 مقالات منشورة
     const publishedPosts = blogSnapshot.docs.map((doc) => {
@@ -655,7 +654,7 @@ async function buildChatbotKnowledge(): Promise<string> {
     addSection(
         "مقالات المدونة المنشورة - أحدث 8 مقالات",
         publishedPosts,
-        7000
+        5000
     );
 
     return sections
