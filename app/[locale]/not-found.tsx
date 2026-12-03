@@ -3,8 +3,84 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BsArrowLeft, BsArrowRight, BsHouse } from "react-icons/bs";
-import { LuSearchX } from "react-icons/lu";
+
+function SearchXIcon() {
+    return (
+        <svg
+            width="30"
+            height="30"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.35-4.35" />
+            <path d="m8.5 8.5 5 5m0-5-5 5" />
+        </svg>
+    );
+}
+
+function HouseIcon() {
+    return (
+        <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="m3 10 9-7 9 7" />
+            <path d="M5 9v12h14V9" />
+            <path d="M9 21v-7h6v7" />
+        </svg>
+    );
+}
+
+function ArrowLeftIcon() {
+    return (
+        <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+        </svg>
+    );
+}
+
+function ArrowRightIcon() {
+    return (
+        <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+        </svg>
+    );
+}
 
 export default function NotFound() {
     const pathname = usePathname();
@@ -46,7 +122,7 @@ export default function NotFound() {
 
                 {/* Icon */}
                 <div className="mx-auto mb-7 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[var(--theme-primary)] shadow-xl">
-                    <LuSearchX size={30} strokeWidth={1.5} />
+                    <SearchXIcon />
                 </div>
 
                 {/* 404 */}
@@ -88,7 +164,7 @@ export default function NotFound() {
                             backgroundColor: "var(--theme-primary)",
                         }}
                     >
-                        <BsHouse size={17} />
+                        <HouseIcon />
                         {isEnglish ? "Back to Home" : "العودة للرئيسية"}
                     </Link>
 
@@ -99,9 +175,9 @@ export default function NotFound() {
                         {isEnglish ? "Contact Us" : "تواصل معنا"}
 
                         {isEnglish ? (
-                            <BsArrowRight size={17} />
+                            <ArrowRightIcon />
                         ) : (
-                            <BsArrowLeft size={17} />
+                            <ArrowLeftIcon />
                         )}
                     </Link>
                 </div>
