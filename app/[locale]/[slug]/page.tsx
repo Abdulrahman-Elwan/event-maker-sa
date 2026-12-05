@@ -1,4 +1,4 @@
-
+// app\[locale]\[slug]\page.tsx
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -210,14 +210,14 @@ function BlogPostFallback() {
 // Metadata
 // --------------------------------------------------
 
-export async function generateMetadata({
-    params,
-}: BlogPostPageProps): Promise<Metadata> {
+export async function generateMetadata({ params, }: BlogPostPageProps): Promise<Metadata> {
     const { locale, slug } = await params;
 
     if (!isValidLocale(locale)) {
         return {};
     }
+
+    await connection();
 
     const post = await getBlogPostBySlug(slug);
 
@@ -248,7 +248,7 @@ export async function generateMetadata({
     const canonicalSlug = getNonEmptyString(post.seo.slug) || slug;
     const arabicUrl = absoluteUrl(`/${canonicalSlug}/`);
     const englishUrl = absoluteUrl(`/en/${canonicalSlug}/`);
-    const canonicalUrl =currentLocale === "ar"? arabicUrl: englishUrl;
+    const canonicalUrl = currentLocale === "ar" ? arabicUrl : englishUrl;
     const image = getValidImageUrl(post.coverImage?.url);
 
     const imageAlt = getNonEmptyString(post.coverImage?.alt?.[currentLocale]) || localizedTitle;
@@ -318,14 +318,14 @@ export async function generateMetadata({
  * All runtime params access and article data loading
  * happen inside the page Suspense boundary.
  */
-async function BlogPostContentLoader({
-    params,
-}: BlogPostPageProps) {
+async function BlogPostContentLoader({ params, }: BlogPostPageProps) {
     const { locale, slug } = await params;
 
     if (!isValidLocale(locale)) {
         notFound();
     }
+
+    await connection();
 
     const post = await getBlogPostBySlug(slug);
 

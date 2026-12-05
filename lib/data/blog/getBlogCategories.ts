@@ -1,4 +1,4 @@
-
+// lib\data\blog\getBlogCategories.ts
 import { cacheLife, cacheTag } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
 
