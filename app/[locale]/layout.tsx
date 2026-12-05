@@ -3,7 +3,6 @@ import { Suspense, type CSSProperties } from "react";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { notFound } from "next/navigation";
-import { Geist, Geist_Mono } from "next/font/google";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import { locales, type Locale } from "@/lib/i18n/config";
@@ -15,9 +14,8 @@ import "../globals.css";
 import WhatsappIcon from "@/components/layout/WhatsappIcon";
 import CookieConsent from "@/components/layout/CookieConsent";
 import { SITE_URL } from "@/lib/site";
-import GoogleFontsLoader from "@/components/layout/GoogleFontsLoader";
+import ChatbotLauncher from "@/components/layout/ChatbotLauncher";
 import { Toaster } from "sonner";
-import Chatbot from "@/components/layout/Chatbot";
 
 /* Google Fonts URL */
 function getGoogleFontsUrl(arabicFont: string, englishFont: string) {
@@ -101,7 +99,7 @@ export default async function LocaleLayout({ children, params, }: LocaleLayoutPr
           crossOrigin="anonymous"
         />
 
-        <GoogleFontsLoader href={googleFontsUrl} />
+        <link rel="stylesheet" href={googleFontsUrl} />
       </head>
 
       <body className="min-h-full flex flex-col" style={themeStyles}>
@@ -139,7 +137,7 @@ export default async function LocaleLayout({ children, params, }: LocaleLayoutPr
         />
 
         <WhatsappIcon locale={currentLocale} contact={contactSettings} />
-        <Chatbot locale={currentLocale} contact={contactSettings} />
+        <ChatbotLauncher locale={currentLocale} contact={contactSettings} />
         <CookieConsent locale={currentLocale} />
       </body>
     </html>

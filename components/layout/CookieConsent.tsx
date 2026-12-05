@@ -1,4 +1,4 @@
-
+// components\layout\CookieConsent.tsx
 "use client";
 
 import { useEffect, useState } from "react";

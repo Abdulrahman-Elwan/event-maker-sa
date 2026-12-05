@@ -1,4 +1,4 @@
-
+// components\layout\Chatbot.tsx
 "use client";
 
 import {
@@ -15,6 +15,8 @@ import type { ContactSettings } from "@/types/siteSettings";
 interface ChatbotProps {
     locale: Locale;
     contact: ContactSettings;
+    isOpen: boolean;
+    onClose: () => void;
 }
 
 interface ChatMessage {
@@ -129,13 +131,8 @@ function renderMessageContent(content: string): ReactNode[] {
     return segments;
 }
 
-export default function Chatbot({
-    locale,
-    contact,
-}: ChatbotProps) {
+export default function Chatbot({ locale, contact, isOpen, onClose, }: ChatbotProps) {
     const isArabic = locale === "ar";
-
-    const [isOpen, setIsOpen] = useState(false);
     const [message, setMessage] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [isStreaming, setIsStreaming] = useState(false);
@@ -182,15 +179,15 @@ export default function Chatbot({
 
     const quickQuestions = isArabic
         ? [
-              "ما الخدمات التي تقدمونها؟",
-              "ما المعارض القادمة؟",
-              "كيف يمكنني حجز جناح؟",
-          ]
+            "ما الخدمات التي تقدمونها؟",
+            "ما المعارض القادمة؟",
+            "كيف يمكنني حجز جناح؟",
+        ]
         : [
-              "What services do you offer?",
-              "What are the upcoming exhibitions?",
-              "How can I book a booth?",
-          ];
+            "What services do you offer?",
+            "What are the upcoming exhibitions?",
+            "How can I book a booth?",
+        ];
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({
@@ -317,9 +314,9 @@ export default function Chatbot({
                         previous.map((item) =>
                             item.id === assistantMessageId
                                 ? {
-                                      ...item,
-                                      content: streamedText,
-                                  }
+                                    ...item,
+                                    content: streamedText,
+                                }
                                 : item
                         )
                     );
@@ -334,9 +331,9 @@ export default function Chatbot({
                         previous.map((item) =>
                             item.id === assistantMessageId
                                 ? {
-                                      ...item,
-                                      content: streamedText,
-                                  }
+                                    ...item,
+                                    content: streamedText,
+                                }
                                 : item
                         )
                     );
@@ -378,8 +375,8 @@ export default function Chatbot({
     }
 
     function handleClose() {
-        setIsOpen(false);
         setShowSupport(false);
+        onClose();
     }
 
     return (
@@ -477,21 +474,19 @@ export default function Chatbot({
                             return (
                                 <div
                                     key={item.id}
-                                    className={`flex ${
-                                        isUser
-                                            ? "justify-start"
-                                            : "justify-end"
-                                    }`}
+                                    className={`flex ${isUser
+                                        ? "justify-start"
+                                        : "justify-end"
+                                        }`}
                                 >
                                     <div
                                         className={`
                                             max-w-[88%] whitespace-pre-wrap
                                             break-words rounded-2xl px-4 py-3
                                             text-sm leading-7
-                                            ${
-                                                isUser
-                                                    ? "rounded-br-md bg-[var(--theme-primary)] text-white"
-                                                    : "rounded-bl-md border border-gray-100 bg-white text-gray-700 shadow-sm"
+                                            ${isUser
+                                                ? "rounded-br-md bg-[var(--theme-primary)] text-white"
+                                                : "rounded-bl-md border border-gray-100 bg-white text-gray-700 shadow-sm"
                                             }
                                         `}
                                     >
@@ -627,8 +622,8 @@ export default function Chatbot({
                                         ? "إخفاء خيارات التواصل"
                                         : "Hide contact options"
                                     : isArabic
-                                      ? "تحتاج مساعدة من فريقنا؟"
-                                      : "Need help from our team?"}
+                                        ? "تحتاج مساعدة من فريقنا؟"
+                                        : "Need help from our team?"}
                             </button>
 
                             <span className="text-[10px] text-gray-400">
@@ -672,9 +667,8 @@ export default function Chatbot({
                             >
                                 <svg
                                     viewBox="0 0 24 24"
-                                    className={`h-5 w-5 ${
-                                        isArabic ? "" : "rotate-360"
-                                    }`}
+                                    className={`h-5 w-5 ${isArabic ? "" : "rotate-360"
+                                        }`}
                                     fill="none"
                                     stroke="currentColor"
                                     strokeWidth="1.8"
@@ -690,65 +684,6 @@ export default function Chatbot({
                     </div>
                 </section>
             )}
-
-            {/* Floating Chat Button */}
-            <button
-                type="button"
-                onClick={() => setIsOpen((value) => !value)}
-                aria-label={
-                    isOpen
-                        ? isArabic
-                            ? "إغلاق المساعد"
-                            : "Close assistant"
-                        : isArabic
-                          ? "افتح مساعد إيفنت ميكر"
-                          : "Open Event Maker assistant"
-                }
-                aria-expanded={isOpen}
-                className={`
-                    cursor-pointer
-                    fixed bottom-24 z-[100]
-                    ${isArabic ? "right-5 sm:right-8" : "left-5 sm:left-8"}
-                    flex h-14 w-14 items-center justify-center
-                    rounded-full bg-[var(--theme-primary)] text-white
-                    shadow-lg shadow-black/20
-                    transition-all duration-300
-                    hover:scale-110 hover:shadow-xl
-                    focus-visible:outline-none
-                    focus-visible:ring-4
-                    focus-visible:ring-[var(--theme-primary)]/30
-                `}
-            >
-                {isOpen ? (
-                    <svg
-                        viewBox="0 0 24 24"
-                        className="h-6 w-6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        aria-hidden="true"
-                    >
-                        <path
-                            strokeLinecap="round"
-                            d="m6 6 12 12M18 6 6 18"
-                        />
-                    </svg>
-                ) : (
-                    <svg
-                        viewBox="0 0 24 24"
-                        className="h-7 w-7"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z" />
-                        <path d="M8 12h.01M12 12h.01M16 12h.01" />
-                    </svg>
-                )}
-            </button>
         </>
     );
 }
