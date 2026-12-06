@@ -26,6 +26,49 @@ function normalizeLocalizedText(value: unknown,): LocalizedText {
     };
 }
 
+function normalizePreviousEditionsSection(value: unknown) {
+    const data =
+        value && typeof value === "object"
+            ? value as Record<string, unknown>
+            : {};
+
+    return {
+        title1: normalizeLocalizedText(data.title1),
+        title2: normalizeLocalizedText(data.title2),
+        description: normalizeLocalizedText(data.description),
+
+        exhibition_ids: Array.isArray(data.exhibition_ids)
+            ? data.exhibition_ids.filter(
+                (id): id is string =>
+                    typeof id === "string" && id.trim().length > 0
+            )
+            : [],
+    };
+}
+
+function normalizeFaqs(value: unknown) {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value
+        .filter(
+            (item): item is Record<string, unknown> =>
+                !!item && typeof item === "object"
+        )
+        .map((item) => ({
+            question: normalizeLocalizedText(item.question),
+            answer: normalizeLocalizedText(item.answer),
+        }))
+        .filter(
+            (faq) =>
+                faq.question.ar ||
+                faq.question.en ||
+                faq.answer.ar ||
+                faq.answer.en
+        );
+}
+
 function normalizeImage(
     value: unknown,
 ): ExhibitionImage | null {
@@ -500,6 +543,20 @@ export function normalizeExhibition(id: string, data: FirebaseFirestore.Document
             data.stats,
         ),
 
+        faqs: normalizeFaqs(data.faqs),
+
+        ...(Object.prototype.hasOwnProperty.call(
+            data,
+            "previous_editions_section"
+        )
+            ? {
+                previous_editions_section:
+                    normalizePreviousEditionsSection(
+                        data.previous_editions_section
+                    ),
+            }
+            : {}),
+
         about_section:
             normalizeAboutSection(
                 data.about_section,
@@ -746,9 +803,40 @@ export async function getExhibitionBySlug(slug: string,): Promise<Exhibition | n
     return exhibition;
 }
 
-export async function getPreviousEditions(currentExhibition: Exhibition,): Promise<Exhibition[]> {
+export async function getPreviousEditions(
+    currentExhibition: Exhibition,
+): Promise<Exhibition[]> {
     "use cache";
 
+    const exhibitions = await getExhibitions();
+
+    // الإعدادات اليدوية موجودة: نستخدم IDs المختارة فقط
+    if (currentExhibition.previous_editions_section !== undefined) {
+        const selectedIds =
+            currentExhibition.previous_editions_section.exhibition_ids;
+
+        if (!selectedIds.length) {
+            return [];
+        }
+
+        const exhibitionsById = new Map(
+            exhibitions.map((exhibition) => [
+                exhibition.id,
+                exhibition,
+            ])
+        );
+
+        // نحافظ على نفس ترتيب الاختيار من لوحة الإدارة
+        return selectedIds
+            .filter((id) => id !== currentExhibition.id)
+            .map((id) => exhibitionsById.get(id))
+            .filter(
+                (exhibition): exhibition is Exhibition =>
+                    exhibition !== undefined
+            );
+    }
+
+    // توافق مؤقت مع المعارض القديمة التي لا تحتوي على الإعدادات اليدوية
     if (
         !currentExhibition.series_ids?.length ||
         !currentExhibition.start_date
@@ -760,35 +848,21 @@ export async function getPreviousEditions(currentExhibition: Exhibition,): Promi
         currentExhibition.series_ids
     );
 
-    const exhibitions = await getExhibitions();
-
     return exhibitions
         .filter((exhibition) => {
-            // استبعاد المعرض الحالي
             if (exhibition.id === currentExhibition.id) {
                 return false;
             }
 
-            // لازم يكون المعرض مرتبطًا بسلسلة واحدة على الأقل
-            // من السلاسل المرتبطة بالمعرض الحالي
             const hasMatchingSeries = exhibition.series_ids?.some(
                 (seriesId) => currentSeriesIds.has(seriesId)
             );
 
-            if (!hasMatchingSeries) {
+            if (!hasMatchingSeries || !exhibition.end_date) {
                 return false;
             }
 
-            // استبعاد المعارض التي ليس لها تاريخ انتهاء
-            if (!exhibition.end_date) {
-                return false;
-            }
-
-            // إظهار النسخ التي انتهت قبل بداية المعرض الحالي
-            return (
-                exhibition.end_date <
-                currentExhibition.start_date
-            );
+            return exhibition.end_date < currentExhibition.start_date;
         })
         .sort((a, b) =>
             b.start_date.localeCompare(a.start_date)

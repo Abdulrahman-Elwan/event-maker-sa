@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n/config";
-import type {Exhibition,ExhibitionMedia,} from "@/types/landingPage/exhibition";
+import type { Exhibition, ExhibitionMedia, } from "@/types/landingPage/exhibition";
 import Reveal from "@/components/animations/Reveal";
 
 import PreviousEditionStoryTrigger from "./Animated/PreviousEditionStoryTrigger";
@@ -11,6 +11,12 @@ import PreviousEditionStoryViewer from "./Animated/PreviousEditionStoryViewer";
 interface PreviousEditionsSectionProps {
     locale: Locale;
     exhibitions: Exhibition[];
+    section?: {
+        title1: { ar: string; en: string };
+        title2: { ar: string; en: string };
+        description: { ar: string; en: string };
+        exhibition_ids: string[];
+    };
 }
 
 function getText(
@@ -55,17 +61,23 @@ function getYear(date: string, locale: Locale) {
     );
 }
 
-export default function PreviousEditionsSection({locale,exhibitions,}: PreviousEditionsSectionProps) {
+export default function PreviousEditionsSection({ locale, exhibitions, section, }: PreviousEditionsSectionProps) {
     if (!exhibitions?.length) return null;
 
     const isArabic = locale === "ar";
 
-    const gridLayout =
-        exhibitions.length === 1
-            ? "mx-auto max-w-[360px] grid-cols-1"
-            : exhibitions.length === 2
-                ? "mx-auto max-w-[760px] grid-cols-1 sm:grid-cols-2"
-                : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
+    const sectionTitle1 = getText(section?.title1, locale) ||
+        (isArabic ? "النسخ السابقة" : "PREVIOUS EDITIONS");
+
+    const sectionTitle2 = getText(section?.title2, locale) ||
+        (isArabic ? "رحلة من النجاحات والإنجازات" : "A Journey of Success and Achievements");
+
+    const sectionDescription = getText(section?.description, locale) ||
+        (isArabic ? "استرجع أبرز اللحظات والمحطات التي صنعت نجاح هذا المعرض عبر نسخه السابقة." : "Explore the memorable moments and milestones that shaped the success of this exhibition.");
+
+    const gridLayout = exhibitions.length === 1
+        ? "mx-auto max-w-[360px] grid-cols-1"
+        : exhibitions.length === 2 ? "mx-auto max-w-[760px] grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
 
     const allExhibitionsHref = locale === "ar" ? "/exhibitions/" : "/en/exhibitions/";
 
@@ -84,22 +96,16 @@ export default function PreviousEditionsSection({locale,exhibitions,}: PreviousE
                                 <span className="h-[2px] w-8 rounded-full bg-[var(--theme-primary)]" />
 
                                 <span className="text-xs font-bold tracking-[0.16em] text-[var(--theme-primary)] sm:text-sm">
-                                    {isArabic
-                                        ? "النسخ السابقة"
-                                        : "PREVIOUS EDITIONS"}
+                                    {sectionTitle1}
                                 </span>
                             </div>
 
                             <h2 className="text-2xl font-extrabold leading-snug text-[var(--theme-secondary)] sm:text-3xl lg:text-4xl">
-                                {isArabic
-                                    ? "رحلة من النجاحات والإنجازات"
-                                    : "A Journey of Success and Achievements"}
+                                {sectionTitle2}
                             </h2>
 
                             <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--theme-text)]/65 sm:text-base">
-                                {isArabic
-                                    ? "استرجع أبرز اللحظات والمحطات التي صنعت نجاح هذا المعرض عبر نسخه السابقة."
-                                    : "Explore the memorable moments and milestones that shaped the success of this exhibition."}
+                                {sectionDescription}
                             </p>
                         </div>
 

@@ -46,6 +46,18 @@ export interface ExhibitionPartner {
     logo: ExhibitionImage;
 }
 
+export interface ExhibitionFAQ {
+    question: LocalizedText;
+    answer: LocalizedText;
+}
+
+export interface PreviousEditionsSection {
+    title1: LocalizedText;
+    title2: LocalizedText;
+    description: LocalizedText;
+    exhibition_ids: string[];
+}
+
 export interface Exhibition {
     id: string;
 
@@ -66,6 +78,10 @@ export interface Exhibition {
     category_ids: string[];
 
     series_ids: string[];
+
+    faqs: ExhibitionFAQ[];
+
+    previous_editions_section?: PreviousEditionsSection;
 
     sector_ids: string[];
 

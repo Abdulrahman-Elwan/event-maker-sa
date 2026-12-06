@@ -14,6 +14,7 @@ import ServicesSection from "../sections/home/ServicesSection";
 import ExhibitionPartnersSection from "../sections/exhibition/ExhibitionPartnersSection";
 import RegistrationSection from "@/components/registration/RegistrationSection";
 import ExhibitionSectorsSection from "../sections/exhibition/ExhibitionSectorsSection";
+import ExhibitionFAQSection from "../sections/exhibition/ExhibitionFAQSection";
 import { getTodayDate } from "@/lib/data/getTodayDate";
 
 interface ExhibitionLandingProps {
@@ -65,6 +66,7 @@ export default async function ExhibitionLanding({
             <PreviousEditionsSection
                 locale={locale}
                 exhibitions={previousEditions}
+                section={exhibition.previous_editions_section}
             />
 
             <ServicesProvider initialServices={services}>
@@ -79,6 +81,11 @@ export default async function ExhibitionLanding({
             <ExhibitionPartnersSection
                 locale={locale}
                 partners={exhibition.partners}
+            />
+
+            <ExhibitionFAQSection
+                locale={locale}
+                faqs={exhibition.faqs}
             />
 
             <RegistrationSection

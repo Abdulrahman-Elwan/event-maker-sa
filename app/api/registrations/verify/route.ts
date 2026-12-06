@@ -15,7 +15,8 @@ import {
     createAdminRegistrationBatchEmail,
 } from "@/lib/email/registration-templates";
 import { generateVisitorQrCode } from "@/lib/qr/visitor-ticket";
-
+import { getRegistrationEmailTheme } from "@/lib/data/theme";
+import type { ThemeSettings } from "@/types/theme";
 import type { Locale } from "@/lib/i18n/config";
 
 const VERIFICATIONS_COLLECTION = "registration_email_verifications";
@@ -49,6 +50,7 @@ type RegistrationEmailDetails = {
     registrationId: string;
     registrationType: "visitor" | "exhibitor";
     locale: Locale;
+    theme?: ThemeSettings;
     data: Record<string, unknown>;
     exhibition: {
         title: unknown;
@@ -204,7 +206,7 @@ function decryptTicketToken(encryptedToken: string): string {
 
 function hashToken(token: string) {
     return createHash("sha256")
-        .update(token)
+        .update(token.toLowerCase())
         .digest("hex");
 }
 
@@ -265,10 +267,6 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             return { status: "invalid" };
         }
 
-        if (!verificationData.expiresAt || typeof verificationData.expiresAt.toMillis !== "function" || verificationData.expiresAt.toMillis() <= Date.now()) {
-            return { status: "expired" };
-        }
-
         // 2. قراءة التسجيل.
         const registrationRef = adminDb
             .collection(REGISTRATIONS_COLLECTION)
@@ -286,13 +284,17 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             return { status: "invalid" };
         }
 
-        // 3. التعامل مع طلبات التحقق المكررة.
-        // لو التسجيل اتأكد بالفعل، نرجع نجاح بدل رسالة خطأ.
+        // التعامل مع طلبات التحقق المكررة أولًا.
         if (verificationData.usedAt || registrationData.status === "confirmed") {
             return {
                 status: "already_confirmed",
                 registrationId,
             };
+        }
+
+        // فحص انتهاء الصلاحية بعد التأكد أن التسجيل لم يتم تأكيده.
+        if (!verificationData.expiresAt || typeof verificationData.expiresAt.toMillis !== "function" || verificationData.expiresAt.toMillis() <= Date.now()) {
+            return { status: "expired" };
         }
 
         // أي حالة أخرى غير pending_verification لا يتم معالجتها.
@@ -337,10 +339,19 @@ async function verifyToken(token: string): Promise<VerificationResult> {
         let encryptedTicketToken: string | null = null;
         let ticketTokenHash: string | null = null;
 
-        if (registrationType === "visitor" && !ticketDoc?.exists) {
-            newTicketToken = randomBytes(32).toString("hex");
-            encryptedTicketToken = encryptTicketToken(newTicketToken);
-            ticketTokenHash = hashToken(newTicketToken);
+        if (registrationType === "visitor" && ticketDoc?.exists) {
+            const existingTicket = ticketDoc.data();
+
+            if (
+                !existingTicket ||
+                existingTicket.registrationType !== "visitor" ||
+                existingTicket.registrationId !== registrationId ||
+                existingTicket.status !== "valid" ||
+                typeof existingTicket.encryptedToken !== "string" ||
+                typeof existingTicket.tokenHash !== "string"
+            ) {
+                throw new Error("Existing visitor ticket is invalid.");
+            }
         }
 
         // 8. التحقق من البريد الإلكتروني.
@@ -358,12 +369,15 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             adminBatchId = `admin_batch_${String(nextBatchNumber).padStart(6, "0")}`;
         }
 
+        const registrantJobStatus = registrantJobDoc.data()?.status;
+        const registrantEmailStatus = registrantJobStatus === "sent" ? "sent" : registrantJobStatus === "needs_review" ? "needs_review" : "queued";
+
         // 10. تحديث التسجيل.
         transaction.update(registrationRef, {
             status: "confirmed",
             emailVerified: true,
             emailVerifiedAt: FieldValue.serverTimestamp(),
-            registrantEmailStatus: registrantJobDoc.exists ? "queued" : "pending",
+            registrantEmailStatus: registrantEmailStatus,
             adminEmailStatus: "queued",
             updatedAt: FieldValue.serverTimestamp(),
         });
@@ -452,6 +466,10 @@ async function processRegistrantConfirmation(registrationId: string) {
         .collection(OUTBOX_COLLECTION)
         .doc(jobId);
 
+    const registrationRef = adminDb
+        .collection(REGISTRATIONS_COLLECTION)
+        .doc(registrationId);
+
     // حجز المهمة لمنع تنفيذها بالتزامن مرتين.
     const claimed = await adminDb.runTransaction(async (transaction) => {
         const jobDoc = await transaction.get(jobRef);
@@ -483,10 +501,7 @@ async function processRegistrantConfirmation(registrationId: string) {
     try {
         const [jobDoc, registrationDoc] = await Promise.all([
             jobRef.get(),
-            adminDb
-                .collection(REGISTRATIONS_COLLECTION)
-                .doc(registrationId)
-                .get(),
+            registrationRef.get(),
         ]);
 
         const jobData = jobDoc.data();
@@ -502,10 +517,21 @@ async function processRegistrantConfirmation(registrationId: string) {
             throw new Error("Email recipient is missing.");
         }
 
-        const details = getRegistrationEmailDetails(registrationId, registrationData,);
+        // تجهيز بيانات الإيميل والثيم.
+        const details = getRegistrationEmailDetails(
+            registrationId,
+            registrationData,
+        );
+
+        details.theme = await getRegistrationEmailTheme(
+            typeof registrationData.exhibition?.id === "string"
+                ? registrationData.exhibition.id
+                : "",
+        );
+
         const email = createRegistrationEmail(details);
 
-        // إرفاق QR للزائر فقط.
+        // تجهيز مرفقات الإيميل.
         const attachments: Array<{
             filename: string;
             content: Buffer;
@@ -513,6 +539,7 @@ async function processRegistrantConfirmation(registrationId: string) {
             cid?: string;
         }> = [];
 
+        // إرفاق QR للزائر فقط.
         if (details.registrationType === "visitor") {
             const ticketDoc = await adminDb
                 .collection(TICKETS_COLLECTION)
@@ -521,11 +548,29 @@ async function processRegistrantConfirmation(registrationId: string) {
 
             const ticketData = ticketDoc.data();
 
-            if (!ticketData || typeof ticketData.encryptedToken !== "string") {
-                throw new Error("Visitor ticket was not found.");
+            if (
+                !ticketDoc.exists ||
+                !ticketData ||
+                ticketData.registrationType !== "visitor" ||
+                ticketData.status !== "valid" ||
+                ticketData.registrationId !== registrationId ||
+                typeof ticketData.encryptedToken !== "string" ||
+                typeof ticketData.tokenHash !== "string"
+            ) {
+                throw new Error("Invalid or missing visitor ticket.");
             }
 
-            const ticketToken = decryptTicketToken(ticketData.encryptedToken);
+            const ticketToken = decryptTicketToken(
+                ticketData.encryptedToken,
+            );
+
+            if (
+                !/^[a-f0-9]{64}$/i.test(ticketToken) ||
+                hashToken(ticketToken) !== ticketData.tokenHash
+            ) {
+                throw new Error("Visitor ticket token validation failed.");
+            }
+
             const qrBuffer = await generateVisitorQrCode(ticketToken);
 
             attachments.push({
@@ -538,28 +583,45 @@ async function processRegistrantConfirmation(registrationId: string) {
 
         // إرسال رسالة التأكيد.
         await sendEmail({
-            to: recipient,
+            to: recipient.trim(),
             subject: email.subject,
             html: email.html,
             text: email.text,
             ...(attachments.length > 0 ? { attachments } : {}),
         });
 
-        // تحديث حالة المهمة بعد نجاح الإرسال.
-        await jobRef.update({
-            status: "sent",
-            sentAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-            lastError: FieldValue.delete(),
-        });
+        // تسجيل نجاح إرسال الإيميل في مهمة Outbox.
+        // لو فشل هذا التحديث، لا نحاول إرسال الإيميل مرة أخرى تلقائيًا.
+        try {
+            await jobRef.update({
+                status: "sent",
+                sentAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+                lastError: FieldValue.delete(),
+            });
+        } catch (error) {
+            console.error(
+                `Failed to update registrant email job after successful delivery (${jobId}):`,
+                error,
+            );
 
-        await adminDb
-            .collection(REGISTRATIONS_COLLECTION)
-            .doc(registrationId)
-            .update({
+            // لا نغيّر حالة المهمة إلى needs_review هنا؛
+            // لأن SMTP أكد نجاح عملية الإرسال.
+            return;
+        }
+
+        // تحديث حالة التسجيل بشكل مستقل عن عملية الإرسال.
+        try {
+            await registrationRef.update({
                 registrantEmailStatus: "sent",
                 updatedAt: FieldValue.serverTimestamp(),
             });
+        } catch (error) {
+            console.error(
+                `Failed to update registration email status (${registrationId}):`,
+                error,
+            );
+        }
     } catch (error) {
         console.error(
             `Registrant confirmation error (${jobId}):`,
@@ -572,20 +634,31 @@ async function processRegistrantConfirmation(registrationId: string) {
                 : "Unknown email delivery error.";
 
         // لا نعيد المحاولة تلقائيًا؛ فقد يكون SMTP استلم الرسالة بالفعل.
-        await jobRef.update({
-            status: "needs_review",
-            lastError: errorMessage,
-            failedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-        });
+        try {
+            await jobRef.update({
+                status: "needs_review",
+                lastError: errorMessage,
+                failedAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+            });
+        } catch (updateError) {
+            console.error(
+                `Failed to update registrant email job status (${jobId}):`,
+                updateError,
+            );
+        }
 
-        await adminDb
-            .collection(REGISTRATIONS_COLLECTION)
-            .doc(registrationId)
-            .update({
+        try {
+            await registrationRef.update({
                 registrantEmailStatus: "needs_review",
                 updatedAt: FieldValue.serverTimestamp(),
             });
+        } catch (updateError) {
+            console.error(
+                `Failed to update registration email status (${registrationId}):`,
+                updateError,
+            );
+        }
     }
 }
 

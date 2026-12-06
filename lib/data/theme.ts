@@ -1,4 +1,4 @@
-
+// lib\data\theme.ts
 import "server-only";
 
 import { adminDb } from "@/lib/firebase/admin";
@@ -157,4 +157,101 @@ export async function getActiveTheme(
     }
 
     return companyTheme;
+}
+
+
+const EMAIL_THEME_FALLBACK: ThemeSettings = {
+    arabicFont: "Arial",
+    englishFont: "Arial",
+    backgroundColor: "#10243d",
+    primaryColor: "#1677b8",
+    secondaryColor: "#123b59",
+    textColor: "#ffffff",
+};
+
+function getSafeEmailColor(
+    value: unknown,
+    fallback: string,
+): string {
+    if (
+        typeof value === "string" &&
+        /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value.trim())
+    ) {
+        return value.trim();
+    }
+
+    return fallback;
+}
+
+/* قراءة ثيم المعرض المستخدم في رسالة تأكيد التسجيل */
+export async function getRegistrationEmailTheme(exhibitionId: string,): Promise<ThemeSettings> {
+    try {
+        const snapshot = await adminDb
+            .collection("site_settings")
+            .doc("settings_themes")
+            .get();
+
+        if (!snapshot.exists) {
+            return EMAIL_THEME_FALLBACK;
+        }
+
+        const data = snapshot.data();
+
+        if (!data) {
+            return EMAIL_THEME_FALLBACK;
+        }
+
+        const company = isThemeObject(data.company)
+            ? data.company
+            : {};
+
+        const exhibitions = isThemeObject(data.exhibitions)
+            ? data.exhibitions
+            : {};
+
+        const exhibitionTheme =
+            exhibitionId && isThemeObject(exhibitions[exhibitionId])
+                ? exhibitions[exhibitionId] as Record<string, unknown>
+                : {};
+
+        const merged = {
+            ...company,
+            ...exhibitionTheme,
+        };
+
+        return {
+            arabicFont:
+                typeof merged.arabicFont === "string"
+                    ? merged.arabicFont
+                    : EMAIL_THEME_FALLBACK.arabicFont,
+
+            englishFont:
+                typeof merged.englishFont === "string"
+                    ? merged.englishFont
+                    : EMAIL_THEME_FALLBACK.englishFont,
+
+            backgroundColor: getSafeEmailColor(
+                merged.backgroundColor,
+                EMAIL_THEME_FALLBACK.backgroundColor,
+            ),
+
+            primaryColor: getSafeEmailColor(
+                merged.primaryColor,
+                EMAIL_THEME_FALLBACK.primaryColor,
+            ),
+
+            secondaryColor: getSafeEmailColor(
+                merged.secondaryColor,
+                EMAIL_THEME_FALLBACK.secondaryColor,
+            ),
+
+            textColor: getSafeEmailColor(
+                merged.textColor,
+                EMAIL_THEME_FALLBACK.textColor,
+            ),
+        };
+    } catch (error) {
+        console.error("Registration email theme error:", error);
+        return EMAIL_THEME_FALLBACK;
+    }
 }
