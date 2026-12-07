@@ -21,11 +21,10 @@ export type RegistrationEmailDetails = {
 const BRAND = {
     name: "Event Maker",
     primary: "#d6a64f",
-    secondary: "#123b35",
-    background: "#0b211e",
+    secondary: "#35564e",
+    background: "#0b1b32",
     text: "#ffffff",
-    muted: "#d5e1dc",
-    border: "#35564e",
+    muted: "#dce7e3",
 };
 
 type EmailPalette = {
@@ -64,7 +63,11 @@ function getString(value: unknown): string {
 function getText(value: unknown, locale: Locale): string {
     if (typeof value === "string") return value.trim();
 
-    if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (
+        value &&
+        typeof value === "object" &&
+        !Array.isArray(value)
+    ) {
         const localized = value as Record<string, unknown>;
 
         return (
@@ -77,24 +80,23 @@ function getText(value: unknown, locale: Locale): string {
     return "";
 }
 
-function getSafeColor(value: unknown, fallback: string): string {
+function getSafeColor(
+    value: unknown,
+    fallback: string,
+): string {
     if (typeof value !== "string") return fallback;
 
     const color = value.trim();
 
     const isValidColor =
-        /^#[0-9a-f]{3,8}$/i.test(color) ||
+        /^#[0-9a-f]{3,4}$/i.test(color) ||
+        /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color) ||
         /^rgba?\(\s*[\d.%\s,]+\)$/i.test(color) ||
         /^hsla?\(\s*[\d.%\s,deg]+\)$/i.test(color);
 
     return isValidColor ? color : fallback;
 }
 
-/**
- * تجهيز ألوان الإيميل من ثيم المعرض.
- * في حالة عدم توفر الثيم أو وجود لون غير صالح،
- * يتم استخدام ألوان الهوية الافتراضية.
- */
 function getEmailPalette(theme?: ThemeSettings): EmailPalette {
     const primary = getSafeColor(
         theme?.primaryColor,
@@ -102,34 +104,29 @@ function getEmailPalette(theme?: ThemeSettings): EmailPalette {
     );
 
     const secondary = getSafeColor(
-        theme?.secondaryColor,
-        BRAND.secondary,
-    );
-
-    const background = getSafeColor(
-        theme?.backgroundColor,
-        BRAND.background,
-    );
-
-    const text = getSafeColor(
         theme?.textColor,
-        BRAND.text,
+        BRAND.secondary,
     );
 
     return {
         primary,
         secondary,
-        background,
-        text,
-        muted: theme?.textColor
-            ? getSafeColor(theme.textColor, BRAND.muted)
-            : BRAND.muted,
-        border: BRAND.border,
+        background: BRAND.background,
+        text: "#ffffff",
+        muted: "#d6e0e9",
+        border: "rgba(255,255,255,0.18)",
     };
 }
 
-function getLocationAddress(value: unknown, locale: Locale): string {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
+function getLocationAddress(
+    value: unknown,
+    locale: Locale,
+): string {
+    if (
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value)
+    ) {
         return "";
     }
 
@@ -138,15 +135,16 @@ function getLocationAddress(value: unknown, locale: Locale): string {
     return getText(location.address, locale);
 }
 
-function getRegistrationTypeLabel(
-    registrationType: RegistrationEmailDetails["registrationType"],
-    locale: Locale,
-) {
+function getRegistrationTypeLabel(registrationType: RegistrationEmailDetails["registrationType"], locale: Locale,): string {
     if (locale === "ar") {
-        return registrationType === "visitor" ? "زائر" : "عارض";
+        return registrationType === "visitor"
+            ? "زائر"
+            : "عارض";
     }
 
-    return registrationType === "visitor" ? "Visitor" : "Exhibitor";
+    return registrationType === "visitor"
+        ? "Visitor"
+        : "Exhibitor";
 }
 
 function getRegistrationFields(
@@ -198,7 +196,9 @@ function getRegistrationFields(
 
     if (data.inquiries) {
         fields.push([
-            locale === "ar" ? "الاستفسارات والملاحظات" : "Inquiries",
+            locale === "ar"
+                ? "الاستفسارات والملاحظات"
+                : "Inquiries",
             getString(data.inquiries),
         ]);
     }
@@ -234,9 +234,7 @@ function getExhibitionFields(
     return fields.filter(([, value]) => value !== "");
 }
 
-/**
- * إنشاء صفوف البيانات داخل جداول الإيميل.
- */
+
 function createInfoRows(
     fields: Array<[string, string]>,
     isArabic: boolean,
@@ -245,17 +243,20 @@ function createInfoRows(
     return fields
         .map(
             ([label, value]) => `
-                <tr>
+                <tr bgcolor="${palette.background}">
                     <td
                         align="${isArabic ? "right" : "left"}"
+                        width="38%"
+                        bgcolor="${palette.background}"
                         style="
-                            padding:12px 14px;
+                            padding:13px 14px;
                             width:38%;
                             color:${palette.muted};
                             font-size:13px;
                             font-weight:600;
                             border-bottom:1px solid ${palette.border};
                             vertical-align:top;
+                            background-color:${palette.background};
                         "
                     >
                         ${escapeHtml(label)}
@@ -263,14 +264,16 @@ function createInfoRows(
 
                     <td
                         align="${isArabic ? "right" : "left"}"
+                        bgcolor="${palette.background}"
                         style="
-                            padding:12px 14px;
+                            padding:13px 14px;
                             color:${palette.text};
                             font-size:14px;
                             font-weight:600;
                             border-bottom:1px solid ${palette.border};
                             vertical-align:top;
                             word-break:break-word;
+                            background-color:${palette.background};
                         "
                     >
                         ${escapeHtml(value)}
@@ -281,9 +284,6 @@ function createInfoRows(
         .join("");
 }
 
-/**
- * إنشاء قسم بيانات المسجل أو تفاصيل المعرض.
- */
 function createSection(
     title: string,
     fields: Array<[string, string]>,
@@ -299,28 +299,30 @@ function createSection(
             cellpadding="0"
             cellspacing="0"
             border="0"
+            bgcolor="${palette.background}"
             style="
                 width:100%;
+                margin-bottom:25px;
+                background-color:${palette.background};
                 border:1px solid ${palette.border};
                 border-radius:12px;
                 border-collapse:separate;
                 border-spacing:0;
                 overflow:hidden;
-                margin-bottom:22px;
-                background:${palette.secondary};
             "
         >
-            <tr>
+            <tr bgcolor="${palette.background}">
                 <td
                     colspan="2"
                     align="${isArabic ? "right" : "left"}"
+                    bgcolor="${palette.background}"
                     style="
-                        padding:15px 16px;
-                        background:${palette.background};
+                        padding:16px 16px;
                         color:${palette.primary};
                         font-size:15px;
                         font-weight:700;
-                        border-bottom:1px solid ${palette.border};
+                        background-color:${palette.background};
+                        border-bottom:2px solid ${palette.primary};
                     "
                 >
                     ${escapeHtml(title)}
@@ -332,14 +334,12 @@ function createSection(
     `;
 }
 
-/**
- * الإطار الرئيسي للإيميل.
- */
 function createEmailLayout(options: {
     locale: Locale;
     preheader: string;
     content: string;
     theme?: ThemeSettings;
+    headerContent?: string;
 }) {
     const isArabic = options.locale === "ar";
     const direction = isArabic ? "rtl" : "ltr";
@@ -347,9 +347,34 @@ function createEmailLayout(options: {
 
     const palette = getEmailPalette(options.theme);
 
+    const headerContent = options.headerContent || `
+        <div style="
+            color:${palette.muted};
+            font-size:27px;
+            font-weight:800;
+            letter-spacing:.4px;
+        ">
+            ${BRAND.name}
+        </div>
+
+        <div style="
+            margin-top:9px;
+            color:${palette.muted};
+            font-size:12px;
+            line-height:1.8;
+        ">
+            ${isArabic
+            ? "منصة تنظيم وإدارة الفعاليات والمعارض"
+            : "Events & Exhibitions Management"}
+        </div>
+    `;
+
     return `
         <!DOCTYPE html>
-        <html lang="${isArabic ? "ar" : "en"}" dir="${direction}">
+        <html
+            lang="${isArabic ? "ar" : "en"}"
+            dir="${direction}"
+        >
             <head>
                 <meta charset="UTF-8" />
                 <meta
@@ -362,23 +387,22 @@ function createEmailLayout(options: {
             </head>
 
             <body
+                bgcolor="${palette.background}"
                 style="
                     margin:0;
                     padding:0;
-                    background:${palette.background};
+                    background-color:${palette.background};
                     font-family:Arial,Helvetica,sans-serif;
-                    color:${palette.text};
+                    color:#ffffff;
                 "
             >
-                <div
-                    style="
-                        display:none;
-                        max-height:0;
-                        overflow:hidden;
-                        opacity:0;
-                        color:transparent;
-                    "
-                >
+                <div style="
+                    display:none;
+                    max-height:0;
+                    overflow:hidden;
+                    opacity:0;
+                    color:transparent;
+                ">
                     ${escapeHtml(options.preheader)}
                 </div>
 
@@ -388,13 +412,22 @@ function createEmailLayout(options: {
                     cellpadding="0"
                     cellspacing="0"
                     border="0"
+                    bgcolor="${palette.background}"
                     style="
                         width:100%;
-                        background:${palette.background};
+                        background-color:${palette.background};
+                        border-collapse:collapse;
                     "
                 >
                     <tr>
-                        <td align="center" style="padding:24px 10px">
+                        <td
+                            align="center"
+                            bgcolor="${palette.background}"
+                            style="
+                                padding:28px 12px;
+                                background-color:${palette.background};
+                            "
+                        >
 
                             <table
                                 role="presentation"
@@ -402,112 +435,93 @@ function createEmailLayout(options: {
                                 cellpadding="0"
                                 cellspacing="0"
                                 border="0"
+                                bgcolor="${palette.background}"
                                 style="
-                                    max-width:620px;
+                                    max-width:640px;
                                     width:100%;
-                                    background:${palette.background};
+                                    background-color:${palette.background};
                                     border:1px solid ${palette.border};
-                                    border-radius:14px;
+                                    border-radius:16px;
+                                    border-collapse:separate;
+                                    border-spacing:0;
                                     overflow:hidden;
                                 "
                             >
 
-                                <!-- Header -->
+                                <!-- HEADER -->
                                 <tr>
                                     <td
                                         align="center"
+                                        dir="${direction}"
+                                        bgcolor="${palette.background}"
                                         style="
-                                            padding:28px 18px;
-                                            background:${palette.secondary};
-                                            border-bottom:4px solid ${palette.primary};
+                                            padding:32px 20px 28px;
+                                            background-color:${palette.background};
+                                            border-bottom:3px solid ${palette.primary};
                                         "
                                     >
-                                        <div
-                                            style="
-                                                color:${palette.text};
-                                                font-size:25px;
-                                                font-weight:800;
-                                                letter-spacing:.4px;
-                                            "
-                                        >
-                                            ${BRAND.name}
-                                        </div>
-
-                                        <div
-                                            style="
-                                                margin-top:7px;
-                                                color:${palette.muted};
-                                                font-size:12px;
-                                                line-height:1.7;
-                                            "
-                                        >
-                                            ${isArabic
-                                                ? "منصة تنظيم وإدارة الفعاليات والمعارض"
-                                                : "Events & Exhibitions Management"}
-                                        </div>
+                                        ${headerContent}
                                     </td>
                                 </tr>
 
-                                <!-- Content -->
+                                <!-- BODY -->
                                 <tr>
                                     <td
                                         align="${align}"
                                         dir="${direction}"
+                                        bgcolor="${palette.background}"
                                         style="
-                                            padding:26px 20px;
-                                            color:${palette.text};
+                                            padding:28px 22px;
+                                            background-color:${palette.background};
+                                            color:#ffffff;
                                         "
                                     >
                                         ${options.content}
                                     </td>
                                 </tr>
 
-                                <!-- Footer -->
+                                <!-- FOOTER -->
                                 <tr>
                                     <td
                                         align="center"
+                                        bgcolor="${palette.background}"
                                         style="
-                                            padding:22px 15px;
-                                            background:${palette.secondary};
-                                            border-top:2px solid ${palette.primary};
+                                            padding:23px 16px;
+                                            background-color:${palette.background};
+                                            border-top:1px solid ${palette.border};
                                         "
                                     >
-                                        <div
-                                            style="
-                                                color:${palette.primary};
-                                                font-size:14px;
-                                                font-weight:700;
-                                            "
-                                        >
+                                        <div style="
+                                            color:${palette.primary};
+                                            font-size:15px;
+                                            font-weight:800;
+                                        ">
                                             ${BRAND.name}
                                         </div>
 
-                                        <div
-                                            style="
-                                                margin-top:7px;
-                                                color:${palette.muted};
-                                                font-size:11px;
-                                                line-height:1.8;
-                                            "
-                                        >
+                                        <div style="
+                                            margin-top:9px;
+                                            color:${palette.muted};
+                                            font-size:11px;
+                                            line-height:1.9;
+                                        ">
                                             ${isArabic
-                                                ? "هذه رسالة آلية، يرجى عدم الرد عليها مباشرة."
-                                                : "This is an automated email. Please do not reply directly."}
+            ? "هذه رسالة آلية، يرجى عدم الرد عليها مباشرة."
+            : "This is an automated email. Please do not reply directly."}
                                         </div>
                                     </td>
                                 </tr>
+
                             </table>
 
-                            <div
-                                style="
-                                    max-width:600px;
-                                    margin-top:14px;
-                                    color:${palette.muted};
-                                    font-size:11px;
-                                    line-height:1.7;
-                                    text-align:center;
-                                "
-                            >
+                            <div style="
+                                max-width:600px;
+                                margin-top:15px;
+                                color:${palette.muted};
+                                font-size:11px;
+                                line-height:1.8;
+                                text-align:center;
+                            ">
                                 © ${new Date().getFullYear()} ${BRAND.name}
                             </div>
 
@@ -522,27 +536,98 @@ function createEmailLayout(options: {
 /**
  * رسالة تأكيد تسجيل الزائر أو العارض.
  */
-export function createRegistrationEmail(
-    details: RegistrationEmailDetails,
-) {
+export function createRegistrationEmail(details: RegistrationEmailDetails,) {
     const { locale, registrationType, data } = details;
 
     const isArabic = locale === "ar";
     const isVisitor = registrationType === "visitor";
 
-    const theme = details.theme;
-    const palette = getEmailPalette(theme);
+    const palette = getEmailPalette(details.theme);
 
     const personName = getString(data.name);
     const exhibitionName = getText(details.exhibition.title, locale);
+    const registrationFields = getRegistrationFields(details, locale,);
+    const exhibitionFields = getExhibitionFields(details, locale,);
+    const registrationLabel = getRegistrationTypeLabel(registrationType, locale,);
+    const registrationHeader = `
+        <div style="
+            color:#ffffff;
+            font-size:25px;
+            font-weight:800;
+            letter-spacing:.3px;
+        ">
+            ${BRAND.name}
+        </div>
 
-    const registrationFields = getRegistrationFields(details, locale);
-    const exhibitionFields = getExhibitionFields(details, locale);
+        <div style="
+            margin-top:8px;
+            color:${palette.muted};
+            font-size:12px;
+            line-height:1.8;
+        ">
+            ${isArabic
+            ? "منصة تنظيم وإدارة الفعاليات والمعارض"
+            : "Events & Exhibitions Management"}
+        </div>
 
-    const registrationLabel = getRegistrationTypeLabel(
-        registrationType,
-        locale,
-    );
+        ${isVisitor ? `
+            <div style="
+                display:inline-block;
+                margin:25px auto;
+                padding:10px;
+                background:#ffffff;
+                border-radius:12px;
+            ">
+                <img
+                    src="cid:event-ticket"
+                    width="150"
+                    height="150"
+                    alt="${isArabic ? "رمز تذكرة دخول الزائر" : "Visitor Ticket QR Code"}"
+                    style="
+                        width:150px;
+                        height:150px;
+                        max-width:100%;
+                        border:0;
+                    "
+                />
+            </div>
+        ` : ""}
+
+        <br/>
+
+        <div style="
+            margin: 20px auto;
+            display:inline-block;
+            padding:7px 17px;
+            border:1px solid ${palette.primary};
+            border-radius:30px;
+            color:${palette.primary};
+            font-size:18px;
+            font-weight:700;
+        ">
+            ${escapeHtml(registrationLabel)}
+        </div>
+
+        <div style="
+            color:${palette.primary};
+            font-size:33px;
+            font-weight:800;
+            line-height:1.7;
+        ">
+            ${escapeHtml(exhibitionName || (isArabic ? "المعرض" : "Exhibition"))}
+        </div>
+
+        <div style="
+            margin-top:7px;
+            color:${palette.muted};
+            font-size:14px;
+            line-height:1.8;
+        ">
+            ${isArabic
+            ? "تم تأكيد تسجيلك بنجاح"
+            : "Your registration has been confirmed"}
+        </div>
+    `;
 
     const subject = isArabic
         ? isVisitor
@@ -552,221 +637,76 @@ export function createRegistrationEmail(
             ? "Your Visitor Registration Is Confirmed - Event Maker"
             : "Your Exhibitor Registration Is Confirmed - Event Maker";
 
-    const heading = isArabic
-        ? "تم تأكيد تسجيلك بنجاح"
-        : "Your Registration Is Confirmed";
+    const greeting = isArabic ? `مرحبًا ${escapeHtml(personName)}،` : `Hello ${escapeHtml(personName)},`;
 
-    const greeting = isArabic
-        ? `مرحبًا ${escapeHtml(personName)}،`
-        : `Hello ${escapeHtml(personName)},`;
-
-    const introduction = isArabic
-        ? "يسعدنا تأكيد تسجيلك في الفعالية. نرفق لك أدناه ملخص بيانات التسجيل وتفاصيل المعرض."
-        : "We are pleased to confirm your registration. Below is a summary of your registration and exhibition details.";
-
-    /**
-     * بطاقة QR للزائر فقط.
-     * الخلفية الخارجية من الثيم، بينما مساحة QR بيضاء لضمان وضوح المسح.
-     */
-    const ticketNotice = `
-        <table
-            role="presentation"
-            width="100%"
-            cellpadding="0"
-            cellspacing="0"
-            border="0"
-            style="
-                width:100%;
-                margin:0 0 25px;
-                background:${palette.secondary};
-                border:2px solid ${palette.primary};
-                border-radius:12px;
-                border-collapse:separate;
-                border-spacing:0;
-            "
-        >
-            <tr>
-                <td align="center" style="padding:22px 12px">
-
-                    <div
-                        style="
-                            color:${palette.primary};
-                            font-size:17px;
-                            font-weight:700;
-                            margin-bottom:16px;
-                        "
-                    >
-                        ${isArabic ? "تذكرة دخول الزائر" : "Visitor Entry Ticket"}
-                    </div>
-
-                    <div
-                        style="
-                            display:inline-block;
-                            padding:10px;
-                            background:#ffffff;
-                            border-radius:10px;
-                        "
-                    >
-                        <img
-                            src="cid:event-ticket"
-                            width="230"
-                            height="230"
-                            alt="${isArabic ? "رمز QR الخاص بالتذكرة" : "Visitor Ticket QR Code"}"
-                            style="
-                                display:block;
-                                width:230px;
-                                max-width:100%;
-                                height:auto;
-                            "
-                        />
-                    </div>
-
-                    <div
-                        style="
-                            margin-top:15px;
-                            color:${palette.muted};
-                            font-size:13px;
-                            line-height:1.9;
-                        "
-                    >
-                        ${isArabic
-                            ? "احتفظ برمز QR وأظهره عند مدخل المعرض لتسجيل الدخول. التذكرة صالحة للاستخدام مرة واحدة فقط."
-                            : "Keep your QR code and present it at the exhibition entrance. This ticket can only be used once."}
-                    </div>
-
-                </td>
-            </tr>
-        </table>
-    `;
+    const introduction = isArabic ? "يسعدنا تأكيد تسجيلك في الفعالية. نرفق لك أدناه ملخص بيانات التسجيل وتفاصيل المعرض." : "We are pleased to confirm your registration. Below is a summary of your registration and exhibition details.";
 
     const content = `
-        ${isVisitor ? ticketNotice : ""}
-
-        <!-- Exhibition Card -->
-        <div
-            style="
-                margin:0 0 22px;
-                padding:22px 15px;
-                text-align:center;
-                background:${palette.secondary};
-                border:1px solid ${palette.border};
-                border-radius:12px;
-            "
-        >
-            <div
-                style="
-                    display:inline-block;
-                    padding:6px 14px;
-                    margin-bottom:12px;
-                    background:${palette.primary};
-                    color:${palette.background};
-                    border-radius:20px;
-                    font-size:12px;
-                    font-weight:700;
-                "
-            >
-                ${escapeHtml(registrationLabel)}
-            </div>
-
-            <div
-                style="
-                    color:${palette.text};
-                    font-size:21px;
-                    font-weight:800;
-                    line-height:1.7;
-                "
-            >
-                ${escapeHtml(exhibitionName || (isArabic ? "المعرض" : "Exhibition"))}
-            </div>
-
-            <div
-                style="
-                    margin-top:8px;
-                    color:${palette.muted};
-                    font-size:13px;
-                "
-            >
-                ${isArabic
-                    ? "تم تسجيل بياناتك بنجاح"
-                    : "Your registration has been confirmed"}
-            </div>
-        </div>
-
         <!-- Confirmation Heading -->
-        <h1
-            style="
-                margin:0 0 12px;
-                color:${palette.primary};
-                font-size:22px;
-                line-height:1.7;
-                text-align:${isArabic ? "right" : "left"};
-            "
-        >
-            ${heading}
-        </h1>
 
-        <p
-            style="
-                margin:0 0 18px;
-                color:${palette.text};
-                font-size:14px;
-                line-height:1.9;
-            "
-        >
+        <p style="
+            margin:0 0 25px;
+            color:#ffffff;
+            font-size:14px;
+            line-height:2;
+        ">
             ${greeting}
             <br />
             ${introduction}
         </p>
 
         ${createSection(
-            isArabic ? "بيانات المسجل" : "Registrant Information",
-            registrationFields,
-            isArabic,
-            palette,
-        )}
+        isArabic ? "بيانات المسجل" : "Registrant Information",
+        registrationFields,
+        isArabic,
+        palette,
+    )}
 
         ${createSection(
-            isArabic ? "تفاصيل المعرض" : "Exhibition Details",
-            exhibitionFields,
-            isArabic,
-            palette,
-        )}
+        isArabic ? "تفاصيل المعرض" : "Exhibition Details",
+        exhibitionFields,
+        isArabic,
+        palette,
+    )}
 
         <!-- Notice -->
-        <div
+        <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            bgcolor="${palette.background}"
             style="
+                width:100%;
                 margin-top:24px;
-                padding:17px 14px;
-                background:${palette.secondary};
-                border-radius:10px;
+                background-color:${palette.background};
+                border:1px solid ${palette.border};
                 border-${isArabic ? "right" : "left"}:4px solid ${palette.primary};
-                color:${palette.text};
-                font-size:13px;
-                line-height:1.9;
+                border-radius:10px;
             "
         >
-            ${isVisitor
-                ? isArabic
-                    ? "نتطلع إلى رؤيتك في المعرض. يرجى الاحتفاظ برمز QR وإظهاره عند الوصول."
-                    : "We look forward to seeing you. Please keep your QR code ready for entry."
-                : isArabic
-                    ? "سيقوم فريق التنظيم بمراجعة بياناتك والتواصل معك عند الحاجة لاستكمال إجراءات المشاركة."
-                    : "Our organizing team will review your information and contact you if any further details are required."}
-        </div>
-
-        <p
-            style="
-                margin:24px 0 0;
-                color:${palette.text};
-                font-size:13px;
-                line-height:1.8;
-                text-align:center;
-            "
-        >
-            ${isArabic
-                ? "شكرًا لاختيارك Event Maker."
-                : "Thank you for choosing Event Maker."}
-        </p>
+            <tr>
+                <td
+                    bgcolor="${palette.background}"
+                    style="
+                        padding:17px;
+                        color:#ffffff;
+                        font-size:13px;
+                        line-height:2;
+                        background-color:${palette.background};
+                    "
+                >
+                    ${isVisitor
+            ? isArabic
+                ? "نتطلع إلى رؤيتك في المعرض. يرجى الاحتفاظ برمز QR وإظهاره عند الوصول."
+                : "We look forward to seeing you. Please keep your QR code ready for entry."
+            : isArabic
+                ? "سيقوم فريق التنظيم بمراجعة بياناتك والتواصل معك عند الحاجة لاستكمال إجراءات المشاركة."
+                : "Our organizing team will review your information and contact you if any further details are required."}
+                </td>
+            </tr>
+        </table>
     `;
 
     const html = createEmailLayout({
@@ -775,22 +715,26 @@ export function createRegistrationEmail(
             ? "تم تأكيد تسجيلك بنجاح في المعرض."
             : "Your exhibition registration has been confirmed.",
         content,
-        theme,
+        theme: details.theme,
+        headerContent: registrationHeader,
     });
 
     const text = [
         `${isArabic ? "مرحبًا" : "Hello"} ${personName},`,
         "",
-        heading,
         introduction,
         "",
         `${isArabic ? "نوع التسجيل" : "Registration Type"}: ${registrationLabel}`,
         "",
         isArabic ? "بيانات المسجل:" : "Registrant Information:",
-        ...registrationFields.map(([label, value]) => `${label}: ${value}`),
+        ...registrationFields.map(
+            ([label, value]) => `${label}: ${value}`,
+        ),
         "",
         isArabic ? "تفاصيل المعرض:" : "Exhibition Details:",
-        ...exhibitionFields.map(([label, value]) => `${label}: ${value}`),
+        ...exhibitionFields.map(
+            ([label, value]) => `${label}: ${value}`,
+        ),
         "",
         isVisitor
             ? isArabic
@@ -800,9 +744,6 @@ export function createRegistrationEmail(
                 ? "سيقوم فريقنا بمراجعة بياناتك والتواصل معك عند الحاجة."
                 : "Our team will review your details and contact you if needed.",
         "",
-        isArabic
-            ? "شكرًا لاختيارك Event Maker."
-            : "Thank you for choosing Event Maker.",
     ].join("\n");
 
     return {
@@ -815,7 +756,6 @@ export function createRegistrationEmail(
 
 /**
  * تقرير إداري مجمع لعدة تسجيلات.
- * يستخدم لاحقًا لإرسال رسالة واحدة لكل 100 تسجيل.
  */
 export function createAdminRegistrationBatchEmail(
     registrations: RegistrationEmailDetails[],
@@ -835,13 +775,6 @@ export function createAdminRegistrationBatchEmail(
         (item) => item.registrationType === "exhibitor",
     ).length;
 
-    /**
-     * لو التقرير يحتوي على تسجيل واحد فقط،
-     * نستخدم ثيم المعرض الخاص به.
-     *
-     * لو يحتوي على تسجيلات من معارض مختلفة،
-     * نستخدم ألوان الهوية الافتراضية للتقرير.
-     */
     const reportTheme =
         registrations.length === 1
             ? registrations[0].theme
@@ -854,7 +787,11 @@ export function createAdminRegistrationBatchEmail(
             const itemLocale = details.locale;
             const itemIsArabic = itemLocale === "ar";
 
-            const fields = getRegistrationFields(details, itemLocale);
+            const fields = getRegistrationFields(
+                details,
+                itemLocale,
+            );
+
             const exhibitionFields = getExhibitionFields(
                 details,
                 itemLocale,
@@ -874,79 +811,122 @@ export function createAdminRegistrationBatchEmail(
                     cellpadding="0"
                     cellspacing="0"
                     border="0"
+                    bgcolor="${palette.background}"
                     style="
                         width:100%;
-                        margin-bottom:16px;
+                        margin-bottom:18px;
+                        background-color:${palette.background};
                         border:1px solid ${palette.border};
-                        border-radius:10px;
+                        border-radius:12px;
                         border-collapse:separate;
                         border-spacing:0;
                         overflow:hidden;
-                        background:${palette.secondary};
                     "
                 >
                     <tr>
                         <td
                             align="${itemIsArabic ? "right" : "left"}"
+                            bgcolor="${palette.background}"
                             style="
-                                padding:14px 15px;
-                                background:${palette.background};
-                                border-bottom:1px solid ${palette.border};
+                                padding:16px;
+                                background-color:${palette.background};
+                                border-bottom:2px solid ${palette.primary};
                             "
                         >
                             <div
                                 style="
                                     color:${palette.primary};
                                     font-size:15px;
-                                    font-weight:700;
+                                    font-weight:800;
                                 "
                             >
-                                ${index + 1}. ${escapeHtml(
-                                    name || (itemIsArabic ? "بدون اسم" : "Unnamed"),
-                                )}
+                                ${index + 1}.
+                                ${escapeHtml(
+                name ||
+                (itemIsArabic ? "بدون اسم" : "Unnamed"),
+            )}
                             </div>
 
                             <div
                                 style="
-                                    margin-top:5px;
+                                    margin-top:7px;
                                     color:${palette.muted};
                                     font-size:12px;
+                                    line-height:1.8;
                                 "
                             >
                                 ${escapeHtml(type)}
+                                ·
+                                <span dir="ltr">
+                                    ${escapeHtml(details.registrationId)}
+                                </span>
                             </div>
                         </td>
                     </tr>
 
                     <tr>
-                        <td style="padding:12px 15px">
+                        <td
+                            bgcolor="${palette.background}"
+                            style="
+                                padding:13px 15px;
+                                background-color:${palette.background};
+                            "
+                        >
+                            <div
+                                style="
+                                    margin-bottom:9px;
+                                    color:${palette.primary};
+                                    font-size:13px;
+                                    font-weight:800;
+                                "
+                            >
+                                ${itemIsArabic
+                    ? "بيانات المسجل"
+                    : "Registrant Information"
+                }
+                            </div>
+
                             <table
                                 role="presentation"
                                 width="100%"
                                 cellpadding="0"
                                 cellspacing="0"
                                 border="0"
+                                bgcolor="${palette.background}"
+                                style="
+                                    width:100%;
+                                    background-color:${palette.background};
+                                "
                             >
                                 ${createInfoRows(
-                                    fields,
-                                    itemIsArabic,
-                                    palette,
-                                )}
+                    fields,
+                    itemIsArabic,
+                    palette,
+                )}
                             </table>
                         </td>
                     </tr>
 
                     <tr>
-                        <td style="padding:12px 15px">
+                        <td
+                            bgcolor="${palette.background}"
+                            style="
+                                padding:13px 15px;
+                                background-color:${palette.background};
+                            "
+                        >
                             <div
                                 style="
-                                    margin-bottom:8px;
+                                    margin-bottom:9px;
                                     color:${palette.primary};
                                     font-size:13px;
-                                    font-weight:700;
+                                    font-weight:800;
                                 "
                             >
-                                ${itemIsArabic ? "المعرض" : "Exhibition"}
+                                ${itemIsArabic
+                    ? "تفاصيل المعرض"
+                    : "Exhibition Details"
+                }
                             </div>
 
                             <table
@@ -955,12 +935,17 @@ export function createAdminRegistrationBatchEmail(
                                 cellpadding="0"
                                 cellspacing="0"
                                 border="0"
+                                bgcolor="${palette.background}"
+                                style="
+                                    width:100%;
+                                    background-color:${palette.background};
+                                "
                             >
                                 ${createInfoRows(
-                                    exhibitionFields,
-                                    itemIsArabic,
-                                    palette,
-                                )}
+                    exhibitionFields,
+                    itemIsArabic,
+                    palette,
+                )}
                             </table>
                         </td>
                     </tr>
@@ -972,28 +957,31 @@ export function createAdminRegistrationBatchEmail(
     const content = `
         <h1
             style="
-                margin:0 0 10px;
+                margin:0 0 12px;
                 color:${palette.primary};
-                font-size:22px;
-                line-height:1.5;
+                font-size:23px;
+                font-weight:800;
+                line-height:1.6;
             "
         >
             ${isArabic
-                ? "تقرير التسجيلات الجديدة"
-                : "New Registrations Report"}
+            ? "تقرير التسجيلات الجديدة"
+            : "New Registrations Report"
+        }
         </h1>
 
         <p
             style="
-                margin:0 0 22px;
-                color:${palette.text};
+                margin:0 0 24px;
+                color:#ffffff;
                 font-size:14px;
-                line-height:1.8;
+                line-height:1.9;
             "
         >
             ${isArabic
-                ? "فيما يلي تفاصيل مجموعة التسجيلات المؤكدة الأخيرة."
-                : "Below are the details of the latest confirmed registrations."}
+            ? "فيما يلي تفاصيل مجموعة التسجيلات المؤكدة الأخيرة."
+            : "Below are the details of the latest confirmed registrations."
+        }
         </p>
 
         <!-- Summary -->
@@ -1003,22 +991,32 @@ export function createAdminRegistrationBatchEmail(
             cellpadding="0"
             cellspacing="0"
             border="0"
-            style="width:100%;margin-bottom:24px"
+            bgcolor="${palette.background}"
+            style="
+                width:100%;
+                margin-bottom:25px;
+                background-color:${palette.background};
+                border:1px solid ${palette.border};
+                border-radius:12px;
+                border-collapse:separate;
+                border-spacing:0;
+            "
         >
             <tr>
                 <td
                     width="33%"
                     align="center"
+                    bgcolor="${palette.background}"
                     style="
-                        padding:14px 5px;
-                        background:${palette.secondary};
-                        border:1px solid ${palette.border};
+                        padding:17px 5px;
+                        background-color:${palette.background};
+                        border-${isArabic ? "left" : "right"}:1px solid ${palette.border};
                     "
                 >
                     <div
                         style="
-                            font-size:22px;
-                            font-weight:700;
+                            font-size:23px;
+                            font-weight:800;
                             color:${palette.primary};
                         "
                     >
@@ -1027,7 +1025,7 @@ export function createAdminRegistrationBatchEmail(
 
                     <div
                         style="
-                            margin-top:5px;
+                            margin-top:7px;
                             font-size:11px;
                             color:${palette.muted};
                         "
@@ -1036,21 +1034,20 @@ export function createAdminRegistrationBatchEmail(
                     </div>
                 </td>
 
-                <td width="4"></td>
-
                 <td
                     width="33%"
                     align="center"
+                    bgcolor="${palette.background}"
                     style="
-                        padding:14px 5px;
-                        background:${palette.secondary};
-                        border:1px solid ${palette.border};
+                        padding:17px 5px;
+                        background-color:${palette.background};
+                        border-${isArabic ? "left" : "right"}:1px solid ${palette.border};
                     "
                 >
                     <div
                         style="
-                            font-size:22px;
-                            font-weight:700;
+                            font-size:23px;
+                            font-weight:800;
                             color:${palette.primary};
                         "
                     >
@@ -1059,7 +1056,7 @@ export function createAdminRegistrationBatchEmail(
 
                     <div
                         style="
-                            margin-top:5px;
+                            margin-top:7px;
                             font-size:11px;
                             color:${palette.muted};
                         "
@@ -1068,21 +1065,19 @@ export function createAdminRegistrationBatchEmail(
                     </div>
                 </td>
 
-                <td width="4"></td>
-
                 <td
                     width="33%"
                     align="center"
+                    bgcolor="${palette.background}"
                     style="
-                        padding:14px 5px;
-                        background:${palette.secondary};
-                        border:1px solid ${palette.border};
+                        padding:17px 5px;
+                        background-color:${palette.background};
                     "
                 >
                     <div
                         style="
-                            font-size:22px;
-                            font-weight:700;
+                            font-size:23px;
+                            font-weight:800;
                             color:${palette.primary};
                         "
                     >
@@ -1091,7 +1086,7 @@ export function createAdminRegistrationBatchEmail(
 
                     <div
                         style="
-                            margin-top:5px;
+                            margin-top:7px;
                             font-size:11px;
                             color:${palette.muted};
                         "
@@ -1104,12 +1099,16 @@ export function createAdminRegistrationBatchEmail(
 
         <h2
             style="
-                margin:0 0 15px;
+                margin:0 0 17px;
                 color:${palette.primary};
-                font-size:16px;
+                font-size:17px;
+                font-weight:800;
             "
         >
-            ${isArabic ? "تفاصيل التسجيلات" : "Registration Details"}
+            ${isArabic
+            ? "تفاصيل التسجيلات"
+            : "Registration Details"
+        }
         </h2>
 
         ${registrationCards}
@@ -1129,7 +1128,10 @@ export function createAdminRegistrationBatchEmail(
             const itemLocale = details.locale;
             const isItemArabic = itemLocale === "ar";
 
-            const fields = getRegistrationFields(details, itemLocale);
+            const fields = getRegistrationFields(
+                details,
+                itemLocale,
+            );
 
             const exhibitionFields = getExhibitionFields(
                 details,
@@ -1138,12 +1140,19 @@ export function createAdminRegistrationBatchEmail(
 
             return [
                 `${index + 1}. ${getString(details.data.name)}`,
-                `${isItemArabic ? "نوع التسجيل" : "Registration Type"}: ${getRegistrationTypeLabel(
+                `${isItemArabic
+                    ? "نوع التسجيل"
+                    : "Registration Type"
+                }: ${getRegistrationTypeLabel(
                     details.registrationType,
                     itemLocale,
                 )}`,
-                ...fields.map(([label, value]) => `${label}: ${value}`),
-                isItemArabic ? "بيانات المعرض:" : "Exhibition Details:",
+                ...fields.map(
+                    ([label, value]) => `${label}: ${value}`,
+                ),
+                isItemArabic
+                    ? "بيانات المعرض:"
+                    : "Exhibition Details:",
                 ...exhibitionFields.map(
                     ([label, value]) => `${label}: ${value}`,
                 ),
