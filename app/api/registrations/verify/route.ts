@@ -1,4 +1,4 @@
-// app/api/registrations/verify/route.ts
+// app\api\registrations\verify\route.ts
 import { NextRequest, NextResponse } from "next/server";
 import {
     createCipheriv,
@@ -19,6 +19,10 @@ import { getRegistrationEmailTheme } from "@/lib/data/theme";
 import type { ThemeSettings } from "@/types/theme";
 import type { Locale } from "@/lib/i18n/config";
 
+// ============================================
+// Constants
+// ============================================
+
 const VERIFICATIONS_COLLECTION = "registration_email_verifications";
 const REGISTRATIONS_COLLECTION = "exhibition_registrations";
 const TICKETS_COLLECTION = "visitor_tickets";
@@ -28,6 +32,10 @@ const ADMIN_BATCH_STATE_COLLECTION = "admin_notification_batches";
 const ADMIN_BATCH_STATE_ID = "state";
 
 const ADMIN_BATCH_SIZE = 100;
+
+// ============================================
+// Types
+// ============================================
 
 type VerificationResult =
     | {
@@ -60,6 +68,10 @@ type RegistrationEmailDetails = {
     };
 };
 
+// ============================================
+// HTML Helpers
+// ============================================
+
 function escapeHtml(value: string) {
     return value.replace(/[&<>"']/g, (character) => {
         const entities: Record<string, string> = {
@@ -74,6 +86,10 @@ function escapeHtml(value: string) {
     });
 }
 
+// ============================================
+// Verification Page
+// ============================================
+
 function verificationPage(
     title: string,
     message: string,
@@ -87,12 +103,17 @@ function verificationPage(
             <form method="POST" action="/api/registrations/verify"
                 onsubmit='
                     const button = this.querySelector("button");
-                    if (!button || button.disabled) {return false;}
+
+                    if (!button || button.disabled) {
+                        return false;
+                    }
+
                     button.disabled = true;
                     button.setAttribute("aria-busy", "true");
                     button.textContent = "جاري تأكيد البريد الإلكتروني...";
                     button.style.opacity = "0.6";
                     button.style.cursor = "not-allowed";
+
                     return true;
                 '
             >
@@ -101,6 +122,7 @@ function verificationPage(
                     name="token"
                     value="${escapeHtml(token)}"
                 />
+
                 <button
                     type="submit"
                     style="background:#1677b8;color:#fff;border:0;padding:14px 28px;border-radius:6px;font-size:16px;cursor:pointer"
@@ -118,14 +140,28 @@ function verificationPage(
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <meta name="robots" content="noindex,nofollow" />
+
                 <title>${escapeHtml(title)} | Event Maker</title>
             </head>
+
             <body style="margin:0;background:#f5f7fa;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box">
+
                 <main style="background:#fff;max-width:480px;width:100%;padding:40px 28px;border-radius:12px;text-align:center;box-shadow:0 5px 25px rgba(0,0,0,.07)">
-                    <h1 style="color:${color};font-size:25px">${escapeHtml(title)}</h1>
-                    <p style="color:#555;line-height:1.9">${escapeHtml(message)}</p>
+
+                    <h1 style="color:${color};font-size:25px">
+                        ${escapeHtml(title)}
+                    </h1>
+
+                    <p style="color:#555;line-height:1.9">
+                        ${escapeHtml(message)}
+                    </p>
+
                     ${confirmButton}
-                    <p style="margin-top:30px;color:#777;font-size:14px">Event Maker</p>
+
+                    <p style="margin-top:30px;color:#777;font-size:14px">
+                        Event Maker
+                    </p>
+
                 </main>
             </body>
         </html>`,
@@ -140,9 +176,15 @@ function verificationPage(
     );
 }
 
+// ============================================
+// Ticket Encryption
+// ============================================
+
 /**
  * تشفير رمز التذكرة باستخدام AES-256-GCM.
- * المفتاح يجب أن يكون 64 خانة Hex = 32 bytes.
+ *
+ * TICKET_ENCRYPTION_KEY:
+ * 64 hexadecimal characters = 32 bytes.
  */
 function encryptTicketToken(token: string): string {
     const secret = process.env.TICKET_ENCRYPTION_KEY;
@@ -172,6 +214,9 @@ function encryptTicketToken(token: string): string {
     ].join(":");
 }
 
+/**
+ * فك تشفير رمز التذكرة.
+ */
 function decryptTicketToken(encryptedToken: string): string {
     const secret = process.env.TICKET_ENCRYPTION_KEY;
 
@@ -204,15 +249,19 @@ function decryptTicketToken(encryptedToken: string): string {
     ]).toString("utf8");
 }
 
+/**
+ * إنشاء Hash لرمز التذكرة.
+ */
 function hashToken(token: string) {
     return createHash("sha256")
         .update(token.toLowerCase())
         .digest("hex");
 }
 
-/**
- * تحويل بيانات التسجيل إلى الشكل المستخدم في قوالب البريد.
- */
+// ============================================
+// Registration Email Details
+// ============================================
+
 function getRegistrationEmailDetails(
     registrationId: string,
     registrationData: FirebaseFirestore.DocumentData,
@@ -240,39 +289,62 @@ function getRegistrationEmailDetails(
     };
 }
 
-async function verifyToken(token: string): Promise<VerificationResult> {
-    const tokenHash = hashToken(token);
+// ============================================
+// Verify Registration Token
+// ============================================
+
+async function verifyToken(
+    token: string,
+): Promise<VerificationResult> {
+    const verificationTokenHash = hashToken(token);
 
     const verificationRef = adminDb
         .collection(VERIFICATIONS_COLLECTION)
-        .doc(tokenHash);
+        .doc(verificationTokenHash);
 
     const batchStateRef = adminDb
         .collection(ADMIN_BATCH_STATE_COLLECTION)
         .doc(ADMIN_BATCH_STATE_ID);
 
     return adminDb.runTransaction(async (transaction) => {
-        // 1. قراءة بيانات التحقق.
-        const verificationDoc = await transaction.get(verificationRef);
+        // ------------------------------------
+        // 1. Read verification document
+        // ------------------------------------
 
-        if (!verificationDoc.exists) return { status: "invalid" };
+        const verificationDoc = await transaction.get(
+            verificationRef,
+        );
 
-        const verificationData = verificationDoc.data();
-
-        if (!verificationData) return { status: "invalid" };
-
-        const registrationId = verificationData.registrationId;
-
-        if (typeof registrationId !== "string" || !registrationId) {
+        if (!verificationDoc.exists) {
             return { status: "invalid" };
         }
 
-        // 2. قراءة التسجيل.
+        const verificationData = verificationDoc.data();
+
+        if (!verificationData) {
+            return { status: "invalid" };
+        }
+
+        const registrationId = verificationData.registrationId;
+
+        if (
+            typeof registrationId !== "string" ||
+            !registrationId
+        ) {
+            return { status: "invalid" };
+        }
+
+        // ------------------------------------
+        // 2. Read registration
+        // ------------------------------------
+
         const registrationRef = adminDb
             .collection(REGISTRATIONS_COLLECTION)
             .doc(registrationId);
 
-        const registrationDoc = await transaction.get(registrationRef);
+        const registrationDoc = await transaction.get(
+            registrationRef,
+        );
 
         if (!registrationDoc.exists) {
             return { status: "invalid" };
@@ -284,20 +356,38 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             return { status: "invalid" };
         }
 
-        // التعامل مع طلبات التحقق المكررة أولًا.
-        if (verificationData.usedAt || registrationData.status === "confirmed") {
+        // ------------------------------------
+        // 3. Check duplicate verification
+        // ------------------------------------
+
+        if (
+            verificationData.usedAt ||
+            registrationData.status === "confirmed"
+        ) {
             return {
                 status: "already_confirmed",
                 registrationId,
             };
         }
 
-        // فحص انتهاء الصلاحية بعد التأكد أن التسجيل لم يتم تأكيده.
-        if (!verificationData.expiresAt || typeof verificationData.expiresAt.toMillis !== "function" || verificationData.expiresAt.toMillis() <= Date.now()) {
+        // ------------------------------------
+        // 4. Check expiration
+        // ------------------------------------
+
+        const expiresAt = verificationData.expiresAt;
+
+        if (
+            !expiresAt ||
+            typeof expiresAt.toMillis !== "function" ||
+            expiresAt.toMillis() <= Date.now()
+        ) {
             return { status: "expired" };
         }
 
-        // أي حالة أخرى غير pending_verification لا يتم معالجتها.
+        // ------------------------------------
+        // 5. Check registration status
+        // ------------------------------------
+
         if (registrationData.status !== "pending_verification") {
             return {
                 status: "already_processed",
@@ -305,17 +395,35 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             };
         }
 
-        const registrationType = registrationData.registrationType;
-        if (registrationType !== "visitor" && registrationType !== "exhibitor") return { status: "invalid" };
+        // ------------------------------------
+        // 6. Check registration type
+        // ------------------------------------
 
-        // 4. قراءة مهمة تأكيد المسجل.
+        const registrationType = registrationData.registrationType;
+
+        if (
+            registrationType !== "visitor" &&
+            registrationType !== "exhibitor"
+        ) {
+            return { status: "invalid" };
+        }
+
+        // ------------------------------------
+        // 7. Read registrant confirmation job
+        // ------------------------------------
+
         const registrantJobRef = adminDb
             .collection(OUTBOX_COLLECTION)
             .doc(`${registrationId}_registrant_confirmation`);
 
-        const registrantJobDoc = await transaction.get(registrantJobRef);
+        const registrantJobDoc = await transaction.get(
+            registrantJobRef,
+        );
 
-        // 5. قراءة التذكرة سواء كان التسجيل زائرًا أو عارضًا.
+        // ------------------------------------
+        // 8. Read visitor ticket
+        // ------------------------------------
+
         const ticketRef = adminDb
             .collection(TICKETS_COLLECTION)
             .doc(registrationId);
@@ -325,97 +433,192 @@ async function verifyToken(token: string): Promise<VerificationResult> {
                 ? await transaction.get(ticketRef)
                 : null;
 
-        // 6. قراءة حالة تجميع إشعارات الإدارة.
-        const batchStateDoc = await transaction.get(batchStateRef);
+        // ------------------------------------
+        // 9. Read admin batch state
+        // ------------------------------------
+
+        const batchStateDoc = await transaction.get(
+            batchStateRef,
+        );
+
         const batchStateData = batchStateDoc.data();
 
         const currentRegistrationIds: string[] =
-            Array.isArray(batchStateData?.registrationIds) ? batchStateData.registrationIds.filter((id: unknown): id is string => typeof id === "string",) : [];
+            Array.isArray(batchStateData?.registrationIds)
+                ? batchStateData.registrationIds.filter(
+                    (id: unknown): id is string =>
+                        typeof id === "string",
+                )
+                : [];
 
-        const currentBatchNumber = typeof batchStateData?.batchNumber === "number" ? batchStateData.batchNumber : 0;
+        const currentBatchNumber =
+            typeof batchStateData?.batchNumber === "number"
+                ? batchStateData.batchNumber
+                : 0;
 
-        // 7. تجهيز رمز التذكرة للزائر فقط.
-        let newTicketToken: string | null = null;
+        // ------------------------------------
+        // 10. Prepare visitor ticket
+        // ------------------------------------
+
         let encryptedTicketToken: string | null = null;
         let ticketTokenHash: string | null = null;
 
-        if (registrationType === "visitor" && ticketDoc?.exists) {
-            const existingTicket = ticketDoc.data();
+        if (registrationType === "visitor") {
+            if (ticketDoc?.exists) {
+                // التذكرة موجودة بالفعل.
+                // نتحقق منها ولا ننشئ تذكرة أخرى.
 
-            if (
-                !existingTicket ||
-                existingTicket.registrationType !== "visitor" ||
-                existingTicket.registrationId !== registrationId ||
-                existingTicket.status !== "valid" ||
-                typeof existingTicket.encryptedToken !== "string" ||
-                typeof existingTicket.tokenHash !== "string"
-            ) {
-                throw new Error("Existing visitor ticket is invalid.");
+                const existingTicket = ticketDoc.data();
+
+                if (
+                    !existingTicket ||
+                    existingTicket.registrationType !== "visitor" ||
+                    existingTicket.registrationId !== registrationId ||
+                    existingTicket.status !== "valid" ||
+                    typeof existingTicket.encryptedToken !== "string" ||
+                    typeof existingTicket.tokenHash !== "string"
+                ) {
+                    throw new Error(
+                        "Existing visitor ticket is invalid.",
+                    );
+                }
+            } else {
+                // --------------------------------
+                // إنشاء تذكرة جديدة للزائر
+                // --------------------------------
+
+                const newTicketToken = randomBytes(32).toString("hex");
+
+                encryptedTicketToken = encryptTicketToken(
+                    newTicketToken,
+                );
+
+                ticketTokenHash = hashToken(newTicketToken);
             }
         }
 
-        // 8. التحقق من البريد الإلكتروني.
+        // ------------------------------------
+        // 11. Validate recipient email
+        // ------------------------------------
+
         const recipientEmail = registrationData.data?.email;
 
-        if (typeof recipientEmail !== "string" || !recipientEmail.trim()) throw new Error("Registration email is missing.");
+        if (
+            typeof recipientEmail !== "string" ||
+            !recipientEmail.trim()
+        ) {
+            throw new Error("Registration email is missing.");
+        }
 
-        // 9. إضافة التسجيل الحالي إلى طابور الإدارة.
-        const updatedRegistrationIds = [...currentRegistrationIds, registrationId,];
-        const shouldCreateAdminBatch = updatedRegistrationIds.length >= ADMIN_BATCH_SIZE;
+        // ------------------------------------
+        // 12. Prepare admin notification batch
+        // ------------------------------------
+
+        const updatedRegistrationIds = [
+            ...currentRegistrationIds,
+            registrationId,
+        ];
+
+        const shouldCreateAdminBatch =
+            updatedRegistrationIds.length >= ADMIN_BATCH_SIZE;
+
         let adminBatchId: string | undefined;
 
         if (shouldCreateAdminBatch) {
             const nextBatchNumber = currentBatchNumber + 1;
+
             adminBatchId = `admin_batch_${String(nextBatchNumber).padStart(6, "0")}`;
         }
 
-        const registrantJobStatus = registrantJobDoc.data()?.status;
-        const registrantEmailStatus = registrantJobStatus === "sent" ? "sent" : registrantJobStatus === "needs_review" ? "needs_review" : "queued";
+        // ------------------------------------
+        // 13. Determine registrant email status
+        // ------------------------------------
 
-        // 10. تحديث التسجيل.
+        const registrantJobStatus =
+            registrantJobDoc.data()?.status;
+
+        const registrantEmailStatus =
+            registrantJobStatus === "sent"
+                ? "sent"
+                : registrantJobStatus === "needs_review"
+                    ? "needs_review"
+                    : "queued";
+
+        // ====================================
+        // START TRANSACTION WRITES
+        // ====================================
+
+        // ------------------------------------
+        // 14. Confirm registration
+        // ------------------------------------
+
         transaction.update(registrationRef, {
             status: "confirmed",
             emailVerified: true,
             emailVerifiedAt: FieldValue.serverTimestamp(),
-            registrantEmailStatus: registrantEmailStatus,
+            registrantEmailStatus,
             adminEmailStatus: "queued",
             updatedAt: FieldValue.serverTimestamp(),
         });
 
-        // 11. استهلاك رابط التحقق.
+        // ------------------------------------
+        // 15. Consume verification token
+        // ------------------------------------
+
         transaction.update(verificationRef, {
             usedAt: FieldValue.serverTimestamp(),
         });
 
-        // 12. إنشاء تذكرة QR للزائر فقط.
-        if (registrationType === "visitor" && !ticketDoc?.exists && newTicketToken && encryptedTicketToken && ticketTokenHash) {
+        // ------------------------------------
+        // 16. Create visitor ticket
+        // ------------------------------------
+
+        if (
+            registrationType === "visitor" &&
+            !ticketDoc?.exists &&
+            encryptedTicketToken &&
+            ticketTokenHash
+        ) {
             transaction.set(ticketRef, {
                 registrationId,
                 registrationType: "visitor",
-                exhibitionId: registrationData.exhibition?.id ?? null,
+
+                exhibitionId:
+                    registrationData.exhibition?.id ?? null,
+
                 tokenHash: ticketTokenHash,
                 encryptedToken: encryptedTicketToken,
+
                 status: "valid",
                 checkedIn: false,
+
                 createdAt: FieldValue.serverTimestamp(),
                 updatedAt: FieldValue.serverTimestamp(),
             });
         }
 
-        // 13. إنشاء مهمة تأكيد المسجل.
+        // ------------------------------------
+        // 17. Create registrant confirmation job
+        // ------------------------------------
+
         if (!registrantJobDoc.exists) {
             transaction.set(registrantJobRef, {
                 registrationId,
                 type: "registrant_confirmation",
                 recipient: recipientEmail.trim(),
+
                 status: "pending",
                 attempts: 0,
+
                 createdAt: FieldValue.serverTimestamp(),
                 updatedAt: FieldValue.serverTimestamp(),
             });
         }
 
-        // 14. تحديث طابور تجميع الإدارة.
+        // ------------------------------------
+        // 18. Update admin batch
+        // ------------------------------------
+
         if (shouldCreateAdminBatch && adminBatchId) {
             const adminBatchRef = adminDb
                 .collection(OUTBOX_COLLECTION)
@@ -423,17 +626,23 @@ async function verifyToken(token: string): Promise<VerificationResult> {
 
             transaction.set(adminBatchRef, {
                 type: "admin_registration_batch",
+
                 registrationIds: updatedRegistrationIds,
-                recipient: process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ?? "",
+
+                recipient:
+                    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ?? "",
+
                 status: "pending",
                 attempts: 0,
+
                 registrationCount: updatedRegistrationIds.length,
                 batchNumber: currentBatchNumber + 1,
+
                 createdAt: FieldValue.serverTimestamp(),
                 updatedAt: FieldValue.serverTimestamp(),
             });
 
-            // بدء تجميع مجموعة جديدة.
+            // بدء مجموعة جديدة.
             transaction.set(batchStateRef, {
                 registrationIds: [],
                 batchNumber: currentBatchNumber + 1,
@@ -451,6 +660,10 @@ async function verifyToken(token: string): Promise<VerificationResult> {
             );
         }
 
+        // ------------------------------------
+        // 19. Return result
+        // ------------------------------------
+
         return {
             status: "success",
             registrationId,
@@ -459,7 +672,13 @@ async function verifyToken(token: string): Promise<VerificationResult> {
     });
 }
 
-async function processRegistrantConfirmation(registrationId: string) {
+// ============================================
+// Process Registrant Confirmation Email
+// ============================================
+
+async function processRegistrantConfirmation(
+    registrationId: string,
+) {
     const jobId = `${registrationId}_registrant_confirmation`;
 
     const jobRef = adminDb
@@ -470,35 +689,47 @@ async function processRegistrantConfirmation(registrationId: string) {
         .collection(REGISTRATIONS_COLLECTION)
         .doc(registrationId);
 
-    // حجز المهمة لمنع تنفيذها بالتزامن مرتين.
-    const claimed = await adminDb.runTransaction(async (transaction) => {
-        const jobDoc = await transaction.get(jobRef);
+    // ------------------------------------
+    // 1. Claim job
+    // ------------------------------------
 
-        if (!jobDoc.exists) {
-            return false;
-        }
+    const claimed = await adminDb.runTransaction(
+        async (transaction) => {
+            const jobDoc = await transaction.get(jobRef);
 
-        const jobData = jobDoc.data();
+            if (!jobDoc.exists) {
+                return false;
+            }
 
-        if (!jobData || jobData.status !== "pending") {
-            return false;
-        }
+            const jobData = jobDoc.data();
 
-        transaction.update(jobRef, {
-            status: "sending",
-            attempts: FieldValue.increment(1),
-            startedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-        });
+            if (
+                !jobData ||
+                jobData.status !== "pending"
+            ) {
+                return false;
+            }
 
-        return true;
-    });
+            transaction.update(jobRef, {
+                status: "sending",
+                attempts: FieldValue.increment(1),
+                startedAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+            });
+
+            return true;
+        },
+    );
 
     if (!claimed) {
         return;
     }
 
     try {
+        // --------------------------------
+        // 2. Read job and registration
+        // --------------------------------
+
         const [jobDoc, registrationDoc] = await Promise.all([
             jobRef.get(),
             registrationRef.get(),
@@ -508,16 +739,28 @@ async function processRegistrantConfirmation(registrationId: string) {
         const registrationData = registrationDoc.data();
 
         if (!jobData || !registrationData) {
-            throw new Error("Outbox job or registration not found.");
+            throw new Error(
+                "Outbox job or registration not found.",
+            );
         }
+
+        // --------------------------------
+        // 3. Validate recipient
+        // --------------------------------
 
         const recipient = jobData.recipient;
 
-        if (typeof recipient !== "string" || !recipient.trim()) {
+        if (
+            typeof recipient !== "string" ||
+            !recipient.trim()
+        ) {
             throw new Error("Email recipient is missing.");
         }
 
-        // تجهيز بيانات الإيميل والثيم.
+        // --------------------------------
+        // 4. Prepare email details
+        // --------------------------------
+
         const details = getRegistrationEmailDetails(
             registrationId,
             registrationData,
@@ -531,7 +774,10 @@ async function processRegistrantConfirmation(registrationId: string) {
 
         const email = createRegistrationEmail(details);
 
-        // تجهيز مرفقات الإيميل.
+        // --------------------------------
+        // 5. Prepare attachments
+        // --------------------------------
+
         const attachments: Array<{
             filename: string;
             content: Buffer;
@@ -539,7 +785,10 @@ async function processRegistrantConfirmation(registrationId: string) {
             cid?: string;
         }> = [];
 
-        // إرفاق QR للزائر فقط.
+        // --------------------------------
+        // 6. Generate visitor QR attachment
+        // --------------------------------
+
         if (details.registrationType === "visitor") {
             const ticketDoc = await adminDb
                 .collection(TICKETS_COLLECTION)
@@ -557,21 +806,30 @@ async function processRegistrantConfirmation(registrationId: string) {
                 typeof ticketData.encryptedToken !== "string" ||
                 typeof ticketData.tokenHash !== "string"
             ) {
-                throw new Error("Invalid or missing visitor ticket.");
+                throw new Error(
+                    "Invalid or missing visitor ticket.",
+                );
             }
 
+            // فك تشفير رمز التذكرة.
             const ticketToken = decryptTicketToken(
                 ticketData.encryptedToken,
             );
 
+            // التحقق من الرمز.
             if (
                 !/^[a-f0-9]{64}$/i.test(ticketToken) ||
                 hashToken(ticketToken) !== ticketData.tokenHash
             ) {
-                throw new Error("Visitor ticket token validation failed.");
+                throw new Error(
+                    "Visitor ticket token validation failed.",
+                );
             }
 
-            const qrBuffer = await generateVisitorQrCode(ticketToken);
+            // إنشاء صورة QR.
+            const qrBuffer = await generateVisitorQrCode(
+                ticketToken,
+            );
 
             attachments.push({
                 filename: "event-maker-visitor-ticket.png",
@@ -581,17 +839,25 @@ async function processRegistrantConfirmation(registrationId: string) {
             });
         }
 
-        // إرسال رسالة التأكيد.
+        // --------------------------------
+        // 7. Send confirmation email
+        // --------------------------------
+
         await sendEmail({
             to: recipient.trim(),
             subject: email.subject,
             html: email.html,
             text: email.text,
-            ...(attachments.length > 0 ? { attachments } : {}),
+
+            ...(attachments.length > 0
+                ? { attachments }
+                : {}),
         });
 
-        // تسجيل نجاح إرسال الإيميل في مهمة Outbox.
-        // لو فشل هذا التحديث، لا نحاول إرسال الإيميل مرة أخرى تلقائيًا.
+        // --------------------------------
+        // 8. Mark email job as sent
+        // --------------------------------
+
         try {
             await jobRef.update({
                 status: "sent",
@@ -605,12 +871,17 @@ async function processRegistrantConfirmation(registrationId: string) {
                 error,
             );
 
-            // لا نغيّر حالة المهمة إلى needs_review هنا؛
-            // لأن SMTP أكد نجاح عملية الإرسال.
+            // SMTP أكد نجاح الإرسال.
+            // لا نغيّر حالة المهمة إلى needs_review
+            // ولا نحاول إرسالها تلقائيًا مرة أخرى.
+
             return;
         }
 
-        // تحديث حالة التسجيل بشكل مستقل عن عملية الإرسال.
+        // --------------------------------
+        // 9. Update registration email status
+        // --------------------------------
+
         try {
             await registrationRef.update({
                 registrantEmailStatus: "sent",
@@ -633,7 +904,7 @@ async function processRegistrantConfirmation(registrationId: string) {
                 ? error.message.slice(0, 500)
                 : "Unknown email delivery error.";
 
-        // لا نعيد المحاولة تلقائيًا؛ فقد يكون SMTP استلم الرسالة بالفعل.
+        // لا نعيد الإرسال تلقائيًا عند وجود خطأ غير محسوم.
         try {
             await jobRef.update({
                 status: "needs_review",
@@ -662,65 +933,87 @@ async function processRegistrantConfirmation(registrationId: string) {
     }
 }
 
+// ============================================
+// Process Admin Registration Batch
+// ============================================
+
 async function processAdminBatchJob(batchId: string) {
     const jobRef = adminDb
         .collection(OUTBOX_COLLECTION)
         .doc(batchId);
 
-    // حجز التقرير لمنع إرساله مرتين بالتزامن.
-    const claimed = await adminDb.runTransaction(async (transaction) => {
-        const jobDoc = await transaction.get(jobRef);
+    // ------------------------------------
+    // 1. Claim admin batch job
+    // ------------------------------------
 
-        if (!jobDoc.exists) {
-            return false;
-        }
+    const claimed = await adminDb.runTransaction(
+        async (transaction) => {
+            const jobDoc = await transaction.get(jobRef);
 
-        const jobData = jobDoc.data();
+            if (!jobDoc.exists) {
+                return false;
+            }
 
-        if (
-            !jobData ||
-            jobData.status !== "pending" ||
-            jobData.type !== "admin_registration_batch"
-        ) {
-            return false;
-        }
+            const jobData = jobDoc.data();
 
-        transaction.update(jobRef, {
-            status: "sending",
-            attempts: FieldValue.increment(1),
-            startedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-        });
+            if (
+                !jobData ||
+                jobData.status !== "pending" ||
+                jobData.type !== "admin_registration_batch"
+            ) {
+                return false;
+            }
 
-        return true;
-    });
+            transaction.update(jobRef, {
+                status: "sending",
+                attempts: FieldValue.increment(1),
+                startedAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+            });
+
+            return true;
+        },
+    );
 
     if (!claimed) {
         return;
     }
 
     try {
+        // --------------------------------
+        // 2. Read batch job
+        // --------------------------------
+
         const jobDoc = await jobRef.get();
         const jobData = jobDoc.data();
 
         if (!jobData) {
-            throw new Error("Admin batch job was not found.");
+            throw new Error(
+                "Admin batch job was not found.",
+            );
         }
 
-        const registrationIds: string[] = Array.isArray(
-            jobData.registrationIds,
-        )
-            ? jobData.registrationIds.filter(
-                (id: unknown): id is string =>
-                    typeof id === "string",
-            )
-            : [];
+        // --------------------------------
+        // 3. Validate registration IDs
+        // --------------------------------
+
+        const registrationIds: string[] =
+            Array.isArray(jobData.registrationIds)
+                ? jobData.registrationIds.filter(
+                    (id: unknown): id is string =>
+                        typeof id === "string",
+                )
+                : [];
 
         if (registrationIds.length !== ADMIN_BATCH_SIZE) {
             throw new Error(
                 `Invalid admin batch size: expected ${ADMIN_BATCH_SIZE}, received ${registrationIds.length}.`,
             );
         }
+
+        // --------------------------------
+        // 4. Get recipient
+        // --------------------------------
 
         const recipient =
             typeof jobData.recipient === "string" &&
@@ -729,10 +1022,15 @@ async function processAdminBatchJob(batchId: string) {
                 : process.env.ADMIN_NOTIFICATION_EMAIL?.trim();
 
         if (!recipient) {
-            throw new Error("ADMIN_NOTIFICATION_EMAIL is missing.");
+            throw new Error(
+                "ADMIN_NOTIFICATION_EMAIL is missing.",
+            );
         }
 
-        // جلب التسجيلات المئة.
+        // --------------------------------
+        // 5. Fetch registrations
+        // --------------------------------
+
         const registrationDocs = await Promise.all(
             registrationIds.map((registrationId) =>
                 adminDb
@@ -764,7 +1062,17 @@ async function processAdminBatchJob(batchId: string) {
                 );
             });
 
-        const email = createAdminRegistrationBatchEmail(registrations);
+        // --------------------------------
+        // 6. Build admin email
+        // --------------------------------
+
+        const email = createAdminRegistrationBatchEmail(
+            registrations,
+        );
+
+        // --------------------------------
+        // 7. Send admin email
+        // --------------------------------
 
         await sendEmail({
             to: recipient,
@@ -773,7 +1081,10 @@ async function processAdminBatchJob(batchId: string) {
             text: email.text,
         });
 
-        // تسجيل نجاح إرسال التقرير.
+        // --------------------------------
+        // 8. Mark batch as sent
+        // --------------------------------
+
         await jobRef.update({
             status: "sent",
             sentAt: FieldValue.serverTimestamp(),
@@ -781,7 +1092,10 @@ async function processAdminBatchJob(batchId: string) {
             lastError: FieldValue.delete(),
         });
 
-        // تحديث حالة التسجيلات التابعة للتقرير.
+        // --------------------------------
+        // 9. Update registration statuses
+        // --------------------------------
+
         await Promise.all(
             registrationIds.map((registrationId) =>
                 adminDb
@@ -805,45 +1119,72 @@ async function processAdminBatchJob(batchId: string) {
                 ? error.message.slice(0, 500)
                 : "Unknown admin batch delivery error.";
 
-        // لا نعيد إرسال التقرير تلقائيًا عند حدوث خطأ غير محسوم.
-        await jobRef.update({
-            status: "needs_review",
-            lastError: errorMessage,
-            failedAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-        });
+        // --------------------------------
+        // 10. Mark batch for review
+        // --------------------------------
 
-        const jobDoc = await jobRef.get();
-        const jobData = jobDoc.data();
+        try {
+            await jobRef.update({
+                status: "needs_review",
+                lastError: errorMessage,
+                failedAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+            });
+        } catch (updateError) {
+            console.error(
+                `Failed to update admin batch job (${batchId}):`,
+                updateError,
+            );
+        }
 
-        const registrationIds: string[] = Array.isArray(
-            jobData?.registrationIds,
-        )
-            ? jobData.registrationIds.filter(
-                (id: unknown): id is string =>
-                    typeof id === "string",
-            )
-            : [];
+        // --------------------------------
+        // 11. Update related registrations
+        // --------------------------------
 
-        await Promise.all(
-            registrationIds.map((registrationId) =>
-                adminDb
-                    .collection(REGISTRATIONS_COLLECTION)
-                    .doc(registrationId)
-                    .update({
-                        adminEmailStatus: "needs_review",
-                        adminEmailBatchId: batchId,
-                        updatedAt: FieldValue.serverTimestamp(),
-                    }),
-            ),
-        );
+        try {
+            const jobDoc = await jobRef.get();
+            const jobData = jobDoc.data();
+
+            const registrationIds: string[] =
+                Array.isArray(jobData?.registrationIds)
+                    ? jobData.registrationIds.filter(
+                        (id: unknown): id is string =>
+                            typeof id === "string",
+                    )
+                    : [];
+
+            await Promise.all(
+                registrationIds.map((registrationId) =>
+                    adminDb
+                        .collection(REGISTRATIONS_COLLECTION)
+                        .doc(registrationId)
+                        .update({
+                            adminEmailStatus: "needs_review",
+                            adminEmailBatchId: batchId,
+                            updatedAt: FieldValue.serverTimestamp(),
+                        }),
+                ),
+            );
+        } catch (updateError) {
+            console.error(
+                `Failed to update registrations for admin batch (${batchId}):`,
+                updateError,
+            );
+        }
     }
 }
+
+// ============================================
+// GET - Display Verification Page
+// ============================================
 
 export async function GET(request: NextRequest) {
     const token = request.nextUrl.searchParams.get("token");
 
-    if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
+    if (
+        !token ||
+        !/^[a-f0-9]{64}$/i.test(token)
+    ) {
         return verificationPage(
             "رابط غير صالح",
             "رابط التحقق غير صحيح أو غير مكتمل.",
@@ -859,8 +1200,16 @@ export async function GET(request: NextRequest) {
     );
 }
 
+// ============================================
+// POST - Confirm Email Verification
+// ============================================
+
 export async function POST(request: NextRequest) {
     try {
+        // --------------------------------
+        // 1. Read form data
+        // --------------------------------
+
         const formData = await request.formData();
         const token = formData.get("token");
 
@@ -875,23 +1224,54 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // --------------------------------
+        // 2. Verify token and registration
+        // --------------------------------
+
         const result = await verifyToken(token);
 
-        if (result.status === "success" || result.status === "already_confirmed") {
-            const tasks: Promise<void>[] = [processRegistrantConfirmation(result.registrationId),];
+        // --------------------------------
+        // 3. Handle successful verification
+        // --------------------------------
 
-            // إرسال تقرير الإدارة فقط عند إنشاء مجموعة جديدة.
-            if (result.status === "success" && result.adminBatchId) {
-                tasks.push(processAdminBatchJob(result.adminBatchId),);
+        if (
+            result.status === "success" ||
+            result.status === "already_confirmed"
+        ) {
+            const tasks: Promise<void>[] = [
+                processRegistrantConfirmation(
+                    result.registrationId,
+                ),
+            ];
+
+            // إرسال تقرير الإدارة فقط
+            // عند إنشاء مجموعة جديدة.
+
+            if (
+                result.status === "success" &&
+                result.adminBatchId
+            ) {
+                tasks.push(
+                    processAdminBatchJob(result.adminBatchId),
+                );
             }
 
             await Promise.all(tasks);
 
-            return verificationPage("تم تأكيد بريدك الإلكتروني بنجاح",
-                result.status === "already_confirmed" ? "تم تأكيد بريدك الإلكتروني وتسجيلك بالفعل. لا تحتاج إلى اتخاذ أي إجراء إضافي، وشكرًا لانضمامك إلينا!" : "شكرًا لك! تم التحقق من بريدك الإلكتروني وتأكيد تسجيلك. إذا لم تصلك رسالة التأكيد، فقد تكون قيد المعالجة.",
+            return verificationPage(
+                "تم تأكيد بريدك الإلكتروني بنجاح",
+
+                result.status === "already_confirmed"
+                    ? "تم تأكيد بريدك الإلكتروني وتسجيلك بالفعل. لا تحتاج إلى اتخاذ أي إجراء إضافي، وشكرًا لانضمامك إلينا!"
+                    : "شكرًا لك! تم التحقق من بريدك الإلكتروني وتأكيد تسجيلك. إذا لم تصلك رسالة التأكيد، فقد تكون قيد المعالجة.",
+
                 true,
             );
         }
+
+        // --------------------------------
+        // 4. Already processed
+        // --------------------------------
 
         if (result.status === "already_processed") {
             return verificationPage(
@@ -901,6 +1281,10 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // --------------------------------
+        // 5. Expired token
+        // --------------------------------
+
         if (result.status === "expired") {
             return verificationPage(
                 "انتهت صلاحية الرابط",
@@ -909,13 +1293,20 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // --------------------------------
+        // 6. Invalid token
+        // --------------------------------
+
         return verificationPage(
             "رابط التحقق غير صالح",
             "تعذر التحقق من هذا الرابط. تأكد من استخدام الرابط الصحيح.",
             false,
         );
     } catch (error) {
-        console.error("Email verification error:", error);
+        console.error(
+            "Email verification error:",
+            error,
+        );
 
         return verificationPage(
             "حدث خطأ",

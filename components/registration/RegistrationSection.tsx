@@ -1,4 +1,4 @@
-
+// components\registration\RegistrationSection.tsx
 "use client";
 
 import Image from "next/image";
