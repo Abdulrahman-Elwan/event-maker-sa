@@ -1,3 +1,4 @@
+
 import Image from "next/image";
 import Link from "next/link";
 
@@ -81,6 +82,10 @@ export default function ExhibitionHero({
     const isUpcoming = status === "upcoming";
 
     const poster = exhibition.main_image?.url;
+
+    // Exhibition background video
+    const video = exhibition.hero_background_video?.url;
+
     const exhibitionLogo = exhibition.exhibition_logo?.url;
 
     const visitorRegisterUrl = isArabic
@@ -99,7 +104,7 @@ export default function ExhibitionHero({
             {/* Background */}
             <div className="absolute inset-0 -z-30 overflow-hidden bg-(--theme-secondary)">
 
-                {/* Optimized Hero Poster */}
+                {/* Fallback Poster */}
                 {poster && (
                     <Image
                         src={poster}
@@ -110,6 +115,26 @@ export default function ExhibitionHero({
                         className="object-cover object-center"
                         aria-hidden="true"
                     />
+                )}
+
+                {/* Background Video */}
+                {video && (
+                    <video
+                        key={video}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        preload="auto"
+                        poster={poster}
+                        aria-hidden="true"
+                        className="absolute inset-0 h-full w-full object-cover object-center"
+                    >
+                        <source
+                            src={video}
+                            type="video/mp4"
+                        />
+                    </video>
                 )}
 
             </div>
